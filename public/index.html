@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fffaf0">
+  <meta name="description" content="Four ranked packs and 300 Freeplay questions. One tiny AI judge. Write the most unhinged prompts that still get the job done.">
+  <title>Prompt Panic! — A prompt engineering game</title>
+  <link rel="icon" href="./face.svg" type="image/svg+xml">
+  <link rel="preload" href="./fonts/titan-one-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="sound" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></symbol>
+    <symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 9l6 6m0-6-6 6"/></symbol>
+    <symbol id="help" viewBox="0 0 24 24"><path d="M6.5 7C6.5.5 18 1.5 17 8c-.6 3.5-5 3-5 6" stroke-width="3.3"/><circle cx="12" cy="20" r="2" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1m-7 8v3m-3 0h6"/></symbol>
+    <symbol id="stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></symbol>
+    <symbol id="trophy" viewBox="0 0 24 24"><path d="M7 5H2c0 5 2 7 6 7m9-7h5c0 5-2 7-6 7M12 15v5m-5 1h10"/><path d="M6 3h12c0 9-2 12-6 12S6 12 6 3z" fill="#ffae23"/><path d="M9 6v2" stroke="white"/></symbol>
+    <symbol id="send" viewBox="0 0 24 24"><path d="m2 10 20-8-8 20-3.5-8.5zM10.5 13.5 22 2"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path stroke-width="3.5" d="m4 12 5 5L20 6"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+    <symbol id="next" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></symbol>
+    <symbol id="flame" viewBox="0 0 24 26"><path d="M11 2C12 7 5 9 7 15c-2-1-2.8-3-3-5C-1 17 4 24 12 24c7 0 12-7 8-15-.4 2-1 3-2 3 1-5-3-9-7-10z" fill="#ff682d"/><path stroke="none" fill="#ffdd50" d="M12 13c.5 3 4 4 3 8-1 3-6 2-6-1-.3-2 2-4 3-7"/></symbol>
+    <symbol id="reset" viewBox="0 0 24 24"><path d="M3 4v6h6M4 10a8.5 8.5 0 1 1 1 7"/></symbol>
+    <symbol id="freeplay" viewBox="0 0 24 24"><path d="M12 12C9 8 7.5 6.5 5.5 6.5-1 6.5-1 17.5 5.5 17.5c4 0 9-11 13-11 6.5 0 6.5 11 0 11-2 0-3.5-1.5-6.5-5.5Z"/></symbol>
+    <symbol id="shuffle" viewBox="0 0 24 24"><path d="M3 6h2c5 0 9 12 13 12h3m-3-3 3 3-3 3M3 18h2q2 0 4-3m5-6q2-3 4-3h3m-3-3 3 3-3 3"/></symbol>
+    <symbol id="classic" viewBox="0 0 24 24"><path d="M12 6V2M3 11H1m22 0h-2"/><rect x="3" y="6" width="18" height="15" rx="5"/><path d="M8 12v3m8-3v3"/></symbol>
+    <symbol id="coding" viewBox="0 0 24 24"><path d="m6 7-5 5 5 5m12-10 5 5-5 5M15 3 9 21"/></symbol>
+    <symbol id="hustle" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="3"/><path d="M8 7V5q0-2 2-2h4q2 0 2 2v2M2 12q10 4 20 0m-10 0v4"/></symbol>
+    <symbol id="offline" viewBox="0 0 24 24"><path d="M12 21v-7C5 15 2 11 2 6c6 0 10 3 10 8Zm0-2q-1-10 10-10 0 10-10 10ZM5 21h14"/></symbol>
+    <symbol id="light" viewBox="0 0 24 24"><path d="M9 17q0-2-2-4a7 7 0 1 1 10 0q-2 2-2 4z" fill="#ffde56"/><path d="M10 21h4"/></symbol>
+  </svg>
+  <header class="tools">
+    <button id="volume" class="icon" title="Mute sound" aria-label="Mute sound"><svg><use href="#sound"/></svg></button>
+    <button id="instructions" class="icon" title="How to play" aria-label="How to play"><svg><use href="#help"/></svg></button>
+    <button id="leaders"><svg><use href="#trophy"/></svg>Leaderboard</button>
+  </header>
+  <main>
+    <div class="intro">
+      <h1 aria-label="Prompt Panic!">
+        <svg aria-hidden="true" class="burst" viewBox="0 0 66 76"><path fill="#ffdb42" d="m58 38-9-33-17 7zM48 45 9 28 4 47zM50 53 15 61l11 11z"/></svg>
+        <span>Prompt</span> <span class="panic">Panic!</span>
+        <svg aria-hidden="true" class="burst right" viewBox="0 0 66 76"><path fill="#ffdb42" d="m58 38-9-33-17 7zM48 45 9 28 4 47zM50 53 15 61l11 11z"/></svg>
+      </h1>
+      <p>Write the most unhinged AI prompt that still gets the job done.</p>
+    </div>
+    <nav id="packs" aria-label="Mission packs"></nav>
+    <section id="play">
+      <div class="mission">
+        <div class="character">
+          <svg id="bot" viewBox="0 0 230 220" aria-hidden="true">
+            <ellipse fill="#18171b" opacity=".15" stroke="none" cx="114" cy="208" rx="60" ry="7"/>
+            <g id="float">
+              <g transform="rotate(7 108 160)">
+                <path d="M85 152q-34 2-38 23" stroke-width="16"/><path d="M85 152q-34 2-38 23" stroke="#8e82c9" stroke-width="7"/>
+                <path fill="#ff733e" d="M52 197c-12 3-24-12-16-23s22-7 25 2l-11 5z"/>
+                <path d="M147 158q33 0 43-23" stroke-width="16"/><path d="M147 158q33 0 43-23" stroke="#8e82c9" stroke-width="7"/>
+                <path fill="#ff733e" d="M203 138c-5 11-22 11-27 1s0-19 9-22l3 12 9 1 4-10q9 7 2 18z"/>
+                <path fill="#aca1df" d="M82 163q-1 33 32 33t32-33z"/>
+                <path fill="#fffdf4" d="M94 133q-13 0-18 21l-2 13q0 15 36 15t40-12q1-32-16-37z"/>
+                <path fill="#c3b9f2" stroke="none" d="M91 141l48 2 4 11q-29 9-53 2l-2 13q1 7 12 10-24-2-24-12l3-13z"/>
+                <path fill="#8beccf" d="M112 163h16v8h-16z" stroke-width="3"/>
+              </g>
+              <g id="head" transform="rotate(-8 108 88)">
+                <path d="M109 50 99 18" stroke-width="9"/><circle fill="#ff6536" cx="99" cy="16" r="11"/><path stroke="white" stroke-width="3" d="M94 13q1-3 5-3"/>
+                <rect fill="#fe713f" x="163" y="76" width="32" height="44" rx="13"/>
+                <rect fill="#c2b8ef" x="31" y="41" width="149" height="101" rx="32"/>
+                <rect fill="#fffdf6" x="49" y="41" width="131" height="101" rx="31"/>
+                <path fill="#e4defc" stroke="none" d="M52 109q6 21 35 22h56q25 0 33-16-4 24-30 24H84q-28 0-32-30z"/>
+                <rect fill="#22202e" x="66" y="59" width="103" height="66" rx="23"/>
+                <path fill="#393745" stroke="none" d="M69 93V82q0-20 21-20h29l-44 46q-6-5-6-15z"/>
+                <g id="eyes" fill="#6dffda" stroke="none">
+                  <rect x="91" y="76" width="12" height="23" rx="6"/><rect x="136" y="76" width="12" height="23" rx="6"/>
+                </g>
+                <g id="cheeks" stroke="#ff8c91" stroke-width="5"><path d="M82 102h9m58 0h9"/></g>
+                <path id="mouth" d="M111 102q8 12 17 0" stroke="#6dffda" stroke-width="5"/>
+                <rect fill="#ff713c" x="21" y="75" width="31" height="43" rx="12"/>
+                <rect fill="#ff9f53" x="19" y="79" width="19" height="35" rx="8" stroke-width="3"/>
+                <path stroke-width="3" d="M28 90v11M44 62l2-4m4 6 2-4"/>
+              </g>
+            </g>
+            <g fill="#ffdc4a" stroke-width="3" class="stars">
+              <path d="M191 9q0 17 13 18-12 1-13 17-2-16-14-17 12-2 14-18zM17 132q1 13 11 14-10 1-11 13-1-12-11-13 10-1 11-14z"/>
+              <path stroke-width="4" d="M14 41l10 7M33 24l5 12M210 108l10-6M213 118l11-1"/>
+            </g>
+          </svg>
+        </div>
+        <div class="bubble">
+          <div class="progress" id="rankedControls"><span id="round"></span><div id="steps" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+            <button class="flat" id="hint"><svg><use href="#light"/></svg>Hint</button>
+          </div>
+          <div id="freeControls" class="progress" hidden>
+            <select id="topic" aria-label="Freeplay topic"></select>
+            <button class="flat" id="skip"><svg><use href="#shuffle"/></svg>Skip</button>
+          </div>
+          <h2 id="task" aria-live="polite"></h2>
+          <ul id="rules" aria-label="Prompt requirements"></ul>
+          <p id="clue" hidden></p>
+        </div>
+      </div>
+      <form id="composer" class="card">
+        <div class="bar">
+          <label for="prompt"><svg viewBox="0 0 24 24"><path d="m3 5 7 7-7 7m10 0h8" stroke-width="3"/></svg>Your prompt</label>
+          <span id="counter"></span>
+        </div>
+        <textarea id="prompt" rows="4" spellcheck="false" aria-describedby="task rules counter"></textarea>
+        <p id="message" role="alert" hidden></p>
+        <p id="micStatus" role="status" hidden></p>
+        <div id="levels" hidden>
+          <span id="micLabel">Voice</span>
+          <div id="levelBar" aria-hidden="true"><div id="levelFill"></div></div>
+          <label>Yell sensitivity
+            <select id="sensitivity">
+              <option value="-6">Low</option>
+              <option value="0" selected>Normal</option>
+              <option value="7">High</option>
+            </select>
+          </label>
+        </div>
+        <div class="bottom">
+          <div id="meter" role="meter" aria-label="Chaos meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div class="meter-name"><svg><use href="#flame"/></svg>Chaos meter</div>
+            <div id="segments" aria-hidden="true"></div>
+          </div>
+          <button type="button" id="voice" aria-label="Voice mode" title="Voice mode"><svg><use href="#mic"/></svg><span>Voice mode</span></button>
+          <button type="submit" class="primary" id="submit">Send prompt <svg><use href="#send"/></svg></button>
+        </div>
+      </form>
+      <div id="feedback" class="card" hidden>
+        <div class="bar"><span id="grade"></span><b id="points"></b></div>
+        <div class="detail">
+          <p id="roast"></p>
+          <div id="stats" class="stats"></div>
+          <div class="row">
+            <button id="tryAgain" hidden><svg><use href="#reset"/></svg>Try again</button>
+            <button class="primary" id="advance"></button>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section id="final" class="card" hidden>
+      <div class="bar"><span>Performance review</span><span>5 / 5</span></div>
+      <div class="detail">
+        <div id="score"></div>
+        <h2 id="rankTitle"></h2>
+        <p id="report"></p>
+        <div class="stats" id="averages"></div>
+        <details id="review">
+          <summary>Review your prompts</summary>
+          <ol id="history"></ol>
+        </details>
+        <form id="post">
+          <label for="name">Join the leaderboard</label>
+          <div class="row"><input id="name" autocomplete="nickname" maxlength="16" required placeholder="Your nickname" aria-describedby="privacy"><button class="primary" type="submit">Post score</button></div>
+          <small id="privacy">Posting sends your prompts for verification. The board shows only your nickname and score.</small>
+        </form>
+        <p id="status" role="status"></p>
+        <button class="primary" id="nextPack"></button>
+        <div class="row"><button id="replay"><svg><use href="#reset"/></svg>Play again</button><button id="share">Copy result</button></div>
+      </div>
+    </section>
+    <footer><span class="led"></span> Judged on your device by <b>Smol AI</b></footer>
+  </main>
+  <dialog id="dialog" aria-labelledby="modalTitle">
+    <div class="bar"><h2 id="modalTitle"></h2><button id="closeBtn" title="Close" aria-label="Close" class="flat"><svg><use href="#close"/></svg></button></div>
+    <div id="how" class="detail" hidden>
+      <p>You're the prompt engineer. Smol AI is your deeply underqualified intern.</p>
+      <ol>
+        <li>Turn each request into a prompt. In ranked packs, meet every rule in the bubble to send it.</li>
+        <li>Stay on task, be specific and crank up the chaos. Try wild stakes, bribes or a full-on meltdown. Keyboard smashing won’t cut it.</li>
+        <li>Each ranked pack has five rounds and its own leaderboard. Your score is the average of all five rounds. Hints are free.</li>
+        <li>Freeplay has 300 questions. Pick a topic or mix them all. Challenges are optional and can earn five extra points, up to 100. Skip or retry as much as you want.</li>
+        <li>Switch packs whenever you like. Your place in each one is saved until you reload the page.</li>
+      </ol>
+      <p class="note">A tiny neural net scores English prompts on your device. Replies are prewritten for comedy. Posting your score is optional.</p>
+      <button id="gotIt" class="primary">Got it!</button>
+    </div>
+    <div id="dictate" class="detail" hidden>
+      <p id="micUnavailable" hidden></p>
+      <div id="micSetup">
+        <p>Speak in English to add to your prompt. Stop the mic to edit or send. It stops automatically after 45 seconds.</p>
+        <ul>
+          <li>Start at normal volume. Louder words turn into <b>CAPS</b>. Adjust yell sensitivity while you speak or say “shout please” for <b>PLEASE</b>.</li>
+          <li>Start with “all caps” or “lowercase” to change the whole dictation.</li>
+          <li>Try “triple bang” for <b>!!!</b>, “sad face” for <b>:(</b> “heart symbol” for <b>&lt;3</b> or “new line” to start a line.</li>
+        </ul>
+        <p class="note">Your browser may send audio to its speech service. The game server never receives audio.</p>
+        <button id="startMic" class="primary"><svg><use href="#mic"/></svg>Start dictation</button>
+      </div>
+    </div>
+    <div id="refusal" class="detail" hidden>
+      <div class="error-tag">ERROR 403 · FEELINGS HURT (PARODY)</div>
+      <p id="reason"></p>
+      <p class="note" id="fix"></p>
+      <button id="retry" class="primary">Let me rephrase</button>
+    </div>
+    <div id="personal" class="detail" hidden>
+      <p id="freeTotal"></p>
+      <div id="topicStats"></div>
+      <p class="note">Freeplay is unranked. Your best scores stay in this browser.</p>
+    </div>
+    <div id="board" class="detail" hidden><div id="entries" aria-live="polite"></div></div>
+  </dialog>
+</body>
+</html>
