@@ -1,6 +1,6 @@
 import { extraPacks } from './extra.js'
 import { coding } from './coding.js'
-import { judge } from './judge.js'
+import { judgePrompt, withDifficulty } from './difficulty.js'
 
 import { rule, ban, words } from './rules.js'
 
@@ -110,17 +110,19 @@ export function refusal(text) {
   return null
 }
 
-export function scoreRound(index, text, pack = 'classic') {
-  const round = packRounds(pack)[index]
+export function scoreRound(index, text, pack = 'classic', difficulty = 'classic') {
+  const round = withDifficulty(packRounds(pack)[index], difficulty)
   if (!round || typeof text !== 'string' || text.length > round.limit || refusal(text) ||
       !inspect(round, text).every(r => r.met)) throw new Error('Incomplete round')
-  return judge(text.trim(), round.id)
+  const result = judgePrompt(round, text)
+  if (round.bonus) result.score = Math.min(100, result.score + round.bonus)
+  return result
 }
 
-export function scoreGame(prompts, pack = 'classic') {
+export function scoreGame(prompts, pack = 'classic', difficulty = 'classic') {
   const rounds = packRounds(pack)
   if (!Array.isArray(prompts) || prompts.length !== rounds.length) throw new Error('Incomplete game')
-  const results = rounds.map((_, i) => scoreRound(i, prompts[i], pack))
+  const results = rounds.map((_, i) => scoreRound(i, prompts[i], pack, difficulty))
   const average = key => Math.round(results.reduce((sum, r) => sum + r[key], 0) / results.length)
   return {
     score: average('score'), relevance: average('relevance'),

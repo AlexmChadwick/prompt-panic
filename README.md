@@ -9,6 +9,15 @@ An original browser game about getting increasingly unreasonable things out of a
 | Side Hustles | `?pack=hustle` | Write a résumé for a raccoon. |
 | Touch Grass | `?pack=offline` | Work out without moving. |
 
+## Difficulty
+
+Each ranked pack has separate drafts, personal bests and leaderboards for three difficulties. Classic keeps the original puzzles and scores. Switch modes above the mission or add `?difficulty=hard` or `?difficulty=veryhard` to the game URL. For example, try [Very Hard Vibe Coding](http://localhost:3000/?pack=coding&difficulty=veryhard).
+
+- **Hard** gives you 700 characters. Assign a role, set a constraint, specify the output format and ask for reasoning or define success.
+- **Very Hard** gives you 2,000 characters and a budget of 90 to 220 words. Include a role, audience, delimited context, three numbered constraints, an exact format, two labelled examples, reasoning, success criteria and a self-check. Put the task last. Even the moon needs a brief.
+
+Both modes require an on-topic prompt. Smol AI judges the whole prompt on Hard and the context plus final line on Very Hard. Completing the structure adds 5 or 15 points respectively, capped at 100. Open **Why these rules?** for the reading list. Freeplay stays unranked with its original rules.
+
 ## Freeplay
 
 [Play Freeplay locally](http://localhost:3000/?pack=freeplay) for 300 extra questions. Choose any of six topics, or shuffle them together. Each draw has a matching punchline and an optional challenge worth up to five points, capped at 100 per question. Skips and retries are unlimited. Questions cycle when the selected pool runs out.

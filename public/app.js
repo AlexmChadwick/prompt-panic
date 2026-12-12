@@ -1,14 +1,11 @@
 import { packs, inspect, refusal, scoreGame, scoreRound } from './game.js'
 import { categories, createDeck, scoreQuestion } from './freeplay.js'
 import { createVoice } from './voice.js'
-import { judge } from './judge.js'
+import { difficulties, judgePrompt, withDifficulty } from './difficulty.js'
+import { sources } from './sources.js'
 
 const $ = id => document.getElementById(id)
 const editor = $('prompt')
-const sessions = packs.map(pack => ({
-  ...pack, prompts: [], index: 0, posted: false, stage: 'play', draft: '', hint: false,
-  nickname: '', status: '', best: null, attempts: 0
-}))
 let storage
 try { storage = localStorage } catch {}
 const deck = createDeck(storage)
@@ -16,12 +13,32 @@ const freeplay = {
   id: 'freeplay', title: 'Freeplay', index: 0, stage: 'play', draft: '', prompts: [],
   get rounds() { return [deck.round] }
 }
-sessions.push(freeplay)
+const modes = new Map()
+for (const [difficulty, label] of Object.entries(difficulties)) {
+  const ranked = packs.map(pack => {
+    const bestKey = 'best-' + pack.id + (difficulty === 'classic' ? '' : '-' + difficulty)
+    let best = null
+    try { best = storage?.getItem(bestKey) ?? null } catch {}
+    return {
+      ...pack, difficulty, bestKey, best: best === null ? null : Number(best),
+      rounds: pack.rounds.map(round => withDifficulty(round, difficulty)),
+      prompts: [], index: 0, posted: false, stage: 'play', draft: '', hint: false,
+      nickname: '', status: '', attempts: 0
+    }
+  })
+  modes.set(difficulty, [...ranked, freeplay])
+  const button = document.createElement('button')
+  button.textContent = label
+  button.value = difficulty
+  button.onclick = () => switchPack(ranked[sessions.indexOf(game)])
+  $('difficulty').append(button)
+}
 for (const [id, label] of Object.entries(categories)) {
   $('topic').add(new Option(label + ' (' + deck.stats(id).total + ')', id))
 }
-const requested = new URL(location.href).searchParams.get('pack')
-let game = sessions.find(s => s.id === requested) || sessions[0]
+const requested = new URL(location.href).searchParams
+let sessions = modes.get(requested.get('difficulty')) ?? modes.get('classic')
+let game = sessions.find(s => s.id === requested.get('pack')) || sessions[0]
 let rounds = game.rounds
 let restoring = false
 let boardRequest = 0
@@ -153,7 +170,7 @@ function refresh() {
     item.querySelector('small').textContent = count
   })
   if (earned) chirp(checks.every(r => r.met) ? [620, 840] : [620])
-  const chaos = judge(text, round.id, round.topics).chaos
+  const chaos = judgePrompt(round, text).chaos
   $('meter').setAttribute('aria-valuenow', chaos)
   Array.from($('segments').children).forEach((el, i) => el.classList.toggle('on', i < Math.round(chaos / 10)))
   react(chaos > 65 ? 'panic' : chaos > 35 ? 'smug' : 'happy')
@@ -175,6 +192,8 @@ function startRound(index, focus = true) {
   $('skip').hidden = false
   $('tryAgain').hidden = !free
   $('rules').classList.toggle('optional', free)
+  $('rules').classList.toggle('long', game.difficulty === 'veryhard')
+  editor.classList.toggle('structured', Boolean(round.difficulty))
   $('round').textContent = 'ROUND ' + (index + 1) + '/' + rounds.length
   Array.from($('steps').children).forEach((el, i) => el.classList.toggle('lit', i <= index))
   $('task').textContent = round.title
@@ -313,7 +332,7 @@ function feedback(text) {
   game.stage = 'feedback'
   const round = rounds[game.index]
   const free = game === freeplay
-  const result = free ? scoreQuestion(round, text) : scoreRound(game.index, text, game.id)
+  const result = free ? scoreQuestion(round, text) : scoreRound(game.index, text, game.id, game.difficulty)
   if (free) {
     if (!restoring) deck.record(result.score)
     $('skip').hidden = true
@@ -322,6 +341,7 @@ function feedback(text) {
   $('composer').hidden = $('clue').hidden = $('hint').hidden = true
   $('feedback').hidden = false
   $('grade').textContent = 'SMOL AI SAYS…'
+  if (round.bonus) $('grade').textContent = 'STRUCTURE +' + round.bonus + ' · MAX 100'
   $('points').textContent = result.score + ' / 100'
   if (free && result.bonus) $('grade').textContent = 'BONUS +' + result.bonus + ' INCLUDED'
   $('roast').textContent = reaction(round, result, text)
@@ -348,13 +368,13 @@ $('advance').onclick = () => {
 
 function finish() {
   game.stage = 'final'
-  const result = scoreGame(game.prompts, game.id)
+  const result = scoreGame(game.prompts, game.id, game.difficulty)
   const next = sessions[(sessions.indexOf(game) + 1) % sessions.length]
   $('nextPack').innerHTML = next.title + ' ' + glyph('next')
   $('nextPack').onclick = () => switchPack(next)
   if (!restoring) {
     game.best = Math.max(game.best || 0, result.score)
-    try { localStorage.setItem('best-' + game.id, game.best) } catch {}
+    try { storage?.setItem(game.bestKey, game.best) } catch {}
     updatePacks()
   }
   game.score = result.score
@@ -396,8 +416,18 @@ $('replay').onclick = () => {
   game.posted = false
   startRound(0)
 }
+function boardTitle() {
+  return game.difficulty === 'classic' ? game.title : game.title + ' · ' + difficulties[game.difficulty]
+}
+
+function gameParams() {
+  const params = new URLSearchParams({ pack: game.id })
+  if (game !== freeplay && game.difficulty !== 'classic') params.set('difficulty', game.difficulty)
+  return params
+}
+
 $('share').onclick = async () => {
-  const text = 'Prompt Panic! ' + game.title + ' · ' + game.score + '/100 — ' + $('rankTitle').textContent + '\n' + location.origin + location.pathname + '?pack=' + game.id
+  const text = 'Prompt Panic! ' + boardTitle() + ' · ' + game.score + '/100 · ' + $('rankTitle').textContent + '\n' + location.origin + location.pathname + '?' + gameParams()
   try {
     await navigator.clipboard.writeText(text)
     $('share').textContent = 'Copied!'
@@ -408,12 +438,25 @@ $('share').onclick = async () => {
 
 function showModal(id, title) {
   voice.cancel()
-  for (const panel of ['board','how','refusal','dictate','personal']) $(panel).hidden = panel !== id
+  for (const panel of ['board','how','refusal','dictate','personal','research']) $(panel).hidden = panel !== id
   $('modalTitle').textContent = title
   $('dialog').showModal()
   $('dialog').scrollTop = 0
 }
 $('instructions').onclick = () => showModal('how', 'How to play')
+$('why').onclick = () => showModal('research', 'Why these rules?')
+for (const [author, year, title, url, tip] of Object.values(sources)) {
+  const item = document.createElement('li')
+  const link = document.createElement('a')
+  link.href = url
+  link.target = '_blank'
+  link.rel = 'noreferrer'
+  link.textContent = title
+  const credit = document.createElement('small')
+  credit.textContent = author + ' · ' + (year ?? 'Undated guide')
+  item.append(link, credit, tip)
+  $('sources').append(item)
+}
 $('closeBtn').onclick = $('gotIt').onclick = $('retry').onclick = () => $('dialog').close()
 $('dialog').onclose = () => { if (!$('refusal').hidden) editor.focus() }
 $('dialog').onclick = e => {
@@ -438,7 +481,7 @@ function displayEntries(entries) {
 
 async function leaderboard(body) {
   const options = body ? {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)} : {}
-  const response = await fetch('./api/leaderboard?pack=' + game.id, {...options, signal:AbortSignal.timeout(8000)})
+  const response = await fetch('./api/leaderboard?' + gameParams(), {...options, signal:AbortSignal.timeout(8000)})
   const data = await response.json()
   if (!response.ok) throw new Error(data.error)
   return data
@@ -467,7 +510,7 @@ function showPersonalStats() {
 $('leaders').onclick = async () => {
   if (game === freeplay) return showPersonalStats()
   const request = ++boardRequest
-  showModal('board', game.title + ' leaderboard')
+  showModal('board', boardTitle() + ' leaderboard')
   $('entries').textContent = 'Counting very important points…'
   try {
     const data = await leaderboard()
@@ -486,7 +529,7 @@ $('post').onsubmit = async e => {
   $('status').textContent = 'Checking score…'
   form.querySelector('button').disabled = $('replay').disabled = true
   try {
-    const data = await leaderboard({name, prompts:game.prompts, pack:game.id})
+    const data = await leaderboard({name, prompts:game.prompts, pack:game.id, difficulty:game.difficulty})
     ++boardRequest
     game.posted = true
     form.hidden = true
@@ -501,6 +544,10 @@ $('post').onsubmit = async e => {
   }
 }
 function updatePacks() {
+  $('modeBar').hidden = game === freeplay
+  for (const button of $('difficulty').children) {
+    button.setAttribute('aria-pressed', String(button.value === game.difficulty))
+  }
   $('leaders').innerHTML = glyph('trophy') + (game === freeplay ? 'My stats' : 'Leaderboard')
   for (const [i, button] of Array.from($('packs').children).entries()) {
     const session = sessions[i]
@@ -522,6 +569,7 @@ function switchPack(next) {
   game.nickname = $('name').value
   game.status = $('status').textContent
   game = next
+  if (game !== freeplay) sessions = modes.get(game.difficulty)
   rounds = next.rounds
   const stage = game.stage
   restoring = true
@@ -532,22 +580,19 @@ function switchPack(next) {
   restoring = false
   updatePacks()
   const url = new URL(location.href)
-  url.searchParams.set('pack', game.id)
+  url.searchParams.delete('difficulty')
+  for (const [key, value] of gameParams()) url.searchParams.set(key, value)
   history.replaceState(null, '', url)
   animate(stage === 'final' ? $('final') : $('play'), 'pop')
   $('packs').scrollIntoView({block:'nearest'})
   chirp([520, 690])
 }
 
-for (const session of sessions) {
-  try {
-    const best = localStorage.getItem('best-' + session.id)
-    if (best !== null) session.best = Number(best)
-  } catch {}
+for (const [i, session] of sessions.entries()) {
   const button = document.createElement('button')
   if (session === freeplay) button.className = 'free-tab'
   button.innerHTML = glyph(session.id) + session.title
-  button.onclick = () => switchPack(session)
+  button.onclick = () => switchPack(sessions[i])
   $('packs').append(button)
 }
 updatePacks()

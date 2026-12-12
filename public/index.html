@@ -48,6 +48,10 @@
       <p>Write the most unhinged AI prompt that still gets the job done.</p>
     </div>
     <nav id="packs" aria-label="Mission packs"></nav>
+    <div id="modeBar">
+      <div id="difficulty" role="group" aria-label="Difficulty"></div>
+      <button id="why" class="flat" aria-haspopup="dialog">Why these rules?</button>
+    </div>
     <section id="play">
       <div class="mission">
         <div class="character">
@@ -171,12 +175,17 @@
       <ol>
         <li>Turn each request into a prompt. In ranked packs, meet every rule in the bubble to send it.</li>
         <li>Stay on task, be specific and crank up the chaos. Try wild stakes, bribes or a full-on meltdown. Keyboard smashing won’t cut it.</li>
-        <li>Each ranked pack has five rounds and its own leaderboard. Your score is the average of all five rounds. Hints are free.</li>
+        <li>Each pack and difficulty has its own leaderboard. Your score is the average of five rounds. Hints are free.</li>
+        <li>Classic rewards chaos. Hard and Very Hard also demand a structured prompt. In Very Hard, put the mission in the context and final line. That’s what Smol AI reads for points.</li>
         <li>Freeplay has 300 questions. Pick a topic or mix them all. Challenges are optional and can earn five extra points, up to 100. Skip or retry as much as you want.</li>
-        <li>Switch packs whenever you like. Your place in each one is saved until you reload the page.</li>
+        <li>Switch packs or difficulty whenever you like. Your place in each one is saved until you reload the page.</li>
       </ol>
       <p class="note">A tiny neural net scores English prompts on your device. Replies are prewritten for comedy. Posting your score is optional.</p>
       <button id="gotIt" class="primary">Got it!</button>
+    </div>
+    <div id="research" class="detail" hidden>
+      <p>Smol AI did the reading. Hard and Very Hard turn real prompting techniques into a checklist. The word budget is our fault.</p>
+      <ul id="sources"></ul>
     </div>
     <div id="dictate" class="detail" hidden>
       <p id="micUnavailable" hidden></p>

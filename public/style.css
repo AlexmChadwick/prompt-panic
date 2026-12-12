@@ -345,3 +345,27 @@ dialog .primary{display:flex;margin:20px auto 0}
   #feedback .row button{font-size:14px}
   #topicStats .entry{font-size:14px}
 }
+
+#packs:has(+ #modeBar:not([hidden])){margin-bottom:13px}
+#modeBar,#difficulty{display:flex;align-items:center;justify-content:center}
+#modeBar{gap:6px 17px;flex-wrap:wrap;margin-bottom:21px}
+#difficulty{gap:3px;background:white;border:2px solid;border-radius:22px;padding:3px;box-shadow:2px 2px var(--ink)}
+#difficulty button{font-size:14px;border:0;box-shadow:none;padding:7px 16px;border-radius:18px}
+#difficulty button[aria-pressed=true]{background:var(--purple)}
+#difficulty button:focus-visible{outline-offset:0}
+#why{font-size:14px;text-decoration:underline;text-underline-offset:3px}
+#rules.long{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:8px 12px}
+#rules.long small{white-space:nowrap}
+#prompt.structured{height:clamp(180px,28svh,320px);resize:vertical;font-size:16px}
+#sources{list-style:none;padding:0;font-size:15px}
+#sources li{padding-top:12px;border-top:2px dashed #e3e3e3}
+#sources a{color:var(--ink);font-weight:800;text-decoration-color:#7355e9;text-underline-offset:3px}
+#sources small{display:block;color:#645f5b;margin:4px 0}
+@media(max-width:600px){
+  #modeBar{margin-bottom:14px;gap:7px 10px}
+  #difficulty button{padding:6px 12px}
+  #rules.long{grid-template-columns:1fr 1fr;align-items:start}
+  #rules.long li{align-items:flex-start;flex-wrap:wrap;gap:3px 5px}
+  #rules.long span{flex:1}
+  #rules.long small{margin-left:22px}
+}

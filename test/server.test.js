@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { createGameServer } from '../server.js'
+import { rounds, scoreGame as scoreRanked } from '../public/game.js'
 
 // Known scores make rank and tie tests independent of changes to the model.
 function scoreGame(prompts, pack) {
@@ -18,7 +19,7 @@ function run(name = 'Alex', length = 71) {
   return { name, prompts: ['x'.repeat(length), 'My secret prompt', 'three', 'four', 'done'] }
 }
 
-async function fixture(t, { trustProxy = false, seed } = {}) {
+async function fixture(t, { trustProxy = false, seed, scorer = scoreGame } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'prompt-game-'))
   const publicDir = join(dir, 'public')
   const dataDir = join(dir, 'private')
@@ -34,7 +35,7 @@ async function fixture(t, { trustProxy = false, seed } = {}) {
   let server, url
   async function restart() {
     if (server) await new Promise(resolve => server.close(resolve))
-    server = createGameServer({ scoreGame, packIds: ['classic', 'bonus'], dataDir, publicDir, trustProxy })
+    server = createGameServer({ scoreGame: scorer, packIds: ['classic', 'bonus'], dataDir, publicDir, trustProxy })
     server.listen(0, '127.0.0.1')
     await once(server, 'listening')
     url = 'http://127.0.0.1:' + server.address().port
@@ -84,6 +85,82 @@ test('isolates scoring, rankings and duplicate detection by mission pack', async
   assert.deepEqual(await (await get('/api/leaderboard?pack=bonus')).json(), { entries })
   assert.deepEqual(await (await get('/api/leaderboard?pack=classic')).json(), { entries: [{ name: 'Alex', score: 71 }] })
   assert.deepEqual(await (await post(bonus)).json(), { rank: 1, entries })
+})
+
+test('isolates rankings and duplicate checks by both pack and difficulty', async t => {
+  const { get, post, restart } = await fixture(t)
+  for (const pack of ['classic', 'bonus']) {
+    for (const difficulty of ['classic', 'hard', 'veryhard']) {
+      const name = pack + difficulty
+      const body = { ...run(name), pack, difficulty }
+      const entries = [{ name, score: pack === 'classic' ? 71 : 61 }]
+      assert.deepEqual(await (await post(body)).json(), { rank: 1, entries })
+      assert.equal((await post({ ...body, name: 'Other' })).status, 409)
+    }
+  }
+  await restart()
+  assert.deepEqual(await (await get('/api/leaderboard?pack=bonus&difficulty=hard')).json(),
+    { entries: [{ name: 'bonushard', score: 61 }] })
+  assert.deepEqual(await (await get()).json(), { entries: [{ name: 'classicclassic', score: 71 }] })
+})
+
+test('server recomputes Hard scores with the shared rules and length cap', async t => {
+  const { post } = await fixture(t, { scorer: scoreRanked })
+  const prompts = rounds.map(r => ('Act as an editor. Think step by step. Use 3 sentences. ' + r.title).padEnd(700))
+  const body = { name: 'Alex', difficulty: 'hard', prompts, score: 0 }
+  const score = scoreRanked(prompts, 'classic', 'hard').score
+  assert.deepEqual(await (await post(body)).json(), { rank: 1, entries: [{ name: 'Alex', score }] })
+  assert.equal((await post({ ...body, difficulty: 'veryhard' })).status, 400)
+  prompts[4] += ' '
+  assert.equal((await post(body)).status, 400)
+})
+
+test('unknown difficulties cannot fall back to Classic', async t => {
+  const { get, post } = await fixture(t)
+  for (const difficulty of ['unknown', 'constructor', '', null, 123, ['hard']]) {
+    assert.equal((await post({ ...run(), difficulty })).status, 400)
+  }
+  for (const value of ['', 'unknown', 'hard&difficulty=no']) {
+    const url = '/api/leaderboard?difficulty=' + value
+    assert.equal((await get(url)).status, 400)
+    assert.equal((await get(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(run()) })).status, 400)
+  }
+  assert.deepEqual(await (await get()).json(), { entries: [] })
+})
+
+test('upgrades the pack index once and keeps existing Classic digests in each pack', async t => {
+  const { get, post, restart, dataDir } = await fixture(t, {
+    seed(db) {
+      db.exec(`
+        CREATE TABLE scores (
+          id INTEGER PRIMARY KEY, pack TEXT NOT NULL DEFAULT 'classic', name TEXT NOT NULL,
+          score INTEGER NOT NULL CHECK (score BETWEEN 0 AND 100), digest TEXT NOT NULL UNIQUE
+        ) STRICT;
+        CREATE INDEX pack_ranking ON scores (pack, score DESC, id ASC);
+      `)
+      const insert = db.prepare('INSERT INTO scores (pack, name, score, digest) VALUES (?, ?, ?, ?)')
+      for (const pack of ['classic', 'bonus']) {
+        const key = pack === 'classic' ? run().prompts : [pack, ...run().prompts]
+        insert.run(pack, 'Alex', 88, createHash('sha256').update(JSON.stringify(key)).digest('hex'))
+      }
+    }
+  })
+  await restart()
+  const entries = [{ name: 'Alex', score: 88 }]
+  for (const pack of ['classic', 'bonus']) {
+    const url = '/api/leaderboard?pack=' + pack
+    assert.deepEqual(await (await get(url)).json(), { entries })
+    assert.deepEqual(await (await get(url + '&difficulty=hard')).json(), { entries: [] })
+    assert.deepEqual(await (await post({ ...run(), pack, difficulty: 'classic' })).json(), { rank: 1, entries })
+    assert.equal((await post({ ...run('Other'), pack })).status, 409)
+  }
+  const db = new DatabaseSync(join(dataDir, 'leaderboard.sqlite'), { readOnly: true })
+  try {
+    const indexes = db.prepare("SELECT name FROM pragma_index_list('scores')").all().map(row => row.name)
+    assert.ok(indexes.includes('difficulty_ranking'))
+    assert.ok(!indexes.includes('pack_ranking'))
+  } finally { db.close() }
 })
 
 test('rejects invalid pack IDs without falling back to classic', async t => {
