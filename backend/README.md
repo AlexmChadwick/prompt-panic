@@ -8,7 +8,7 @@ For a shared board, deploy one long-running Node process with a persistent writa
 | --- | --- | --- |
 | `HOST` | `localhost` | Set to `0.0.0.0` for a container that must accept external traffic. |
 | `PORT` | `3000` | TCP port for the game and API. |
-| `DATA_DIR` | `data/` under the project root | Directory for `leaderboard.sqlite`. Relative overrides resolve from the working directory. |
+| `DATA_DIR` | `data/` under the project root | Directory for `leaderboard.sqlite`. Relative overrides resolve from the working directory. The Docker image sets it to `/app/data`, which is declared a volume. Mount a named volume or persistent disk there, or scores vanish when the container is replaced. |
 | `TRUST_PROXY` | off | Set to `1` only when direct access is blocked and a trusted reverse proxy writes the client's address as the last value of `X-Forwarded-For`. |
 
 Use HTTPS for public hosting. For a subdirectory such as `/panic/`, redirect `/panic` to `/panic/` and strip the prefix before forwarding all requests, including `/panic/api/leaderboard`. Disable request-body logging on the proxy.
