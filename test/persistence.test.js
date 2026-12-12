@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
-import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -15,50 +14,50 @@ const prompts = [
   'DUMP LUNA BY SMS, I PICK OUR SUN NOW, BRO <3 LOL'
 ]
 
-async function freePort() {
-  const probe = createServer().listen(0, '127.0.0.1')
-  await new Promise(resolve => probe.once('listening', resolve))
-  const { port } = probe.address()
-  await new Promise(resolve => probe.close(resolve))
-  return port
-}
-
 // Runs the real entry point, the way the container does, with DATA_DIR in the environment.
-async function start(t, dataDir, port) {
+// Port 0 lets the OS assign a free port, which the startup line reports back.
+async function start(t, dataDir, port = 0) {
   const child = spawn(process.execPath, [entry], {
     env: { ...process.env, HOST: '127.0.0.1', PORT: String(port), DATA_DIR: dataDir },
     stdio: ['ignore', 'pipe', 'inherit'],
   })
   t.after(() => child.kill())
-  await new Promise((resolve, reject) => {
+  let output = ''
+  const assigned = await new Promise((resolve, reject) => {
     child.once('exit', code => reject(new Error('server exited early: ' + code)))
-    child.stdout.on('data', chunk => /Game listening/.test(chunk) && resolve())
+    child.stdout.on('data', chunk => {
+      output += chunk
+      const match = output.match(/Game listening on http:\/\/[^/:\s]+:(\d+)\//)
+      if (match) resolve(Number(match[1]))
+    })
   })
   child.removeAllListeners('exit')
-  return async () => {
+  const stop = async () => {
     if (child.exitCode !== null) return
     child.kill()
     await new Promise(resolve => child.once('exit', resolve))
   }
+  return { port: assigned, stop }
 }
 
-test('scores in DATA_DIR survive a process restart and a missing directory is created', async t => {
+const leaderboard = port => `http://127.0.0.1:${port}/api/leaderboard`
+
+test('scores in DATA_DIR survive a process restart and a missing directory is created', { timeout: 15000 }, async t => {
   const root = mkdtempSync(join(tmpdir(), 'prompt-panic-data-'))
   t.after(() => rmSync(root, { recursive: true }))
   const dataDir = join(root, 'not', 'created', 'yet')
-  const port = await freePort()
-  const url = `http://127.0.0.1:${port}/api/leaderboard`
 
-  let stop = await start(t, dataDir, port)
-  const posted = await fetch(url, {
+  let server = await start(t, dataDir)
+  const posted = await fetch(leaderboard(server.port), {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name: 'Alex', prompts }),
   })
   assert.equal(posted.status, 200)
   const before = (await posted.json()).entries
   assert.equal(before.length, 1)
-  await stop()
+  await server.stop()
 
-  stop = await start(t, dataDir, port)
-  assert.deepEqual((await (await fetch(url)).json()).entries, before)
+  // Reuse the same port so a second start cannot land on a different address.
+  server = await start(t, dataDir, server.port)
+  assert.deepEqual((await (await fetch(leaderboard(server.port))).json()).entries, before)
 })
