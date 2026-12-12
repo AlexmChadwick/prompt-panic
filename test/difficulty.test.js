@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { template } from '../fixtures/prompts.js'
 import { withDifficulty } from '../public/difficulty.js'
 import { inspect, packs, rounds, scoreGame, scoreRound } from '../public/game.js'
 import { judge } from '../public/judge.js'
@@ -18,22 +19,27 @@ function check(rule, yes, no) {
   })
 }
 
-check(role, ['You are a coach', 'ACT AS editor', 'As an expert'], ['You seem nice', 'React as usual', 'You are'])
-check(limit, ['10 words', '3 sentences', '2 bullets', '4 items', '5 minutes', '90 characters', 'must', 'never', 'do not'],
-  ['only 42', 'few words', 'mustard'])
+check(role, ['You are a coach', 'ACT AS editor', 'As an expert', 'Hello. As a coach, help.', 'Hi\nAs an editor, help.'],
+  ['You seem nice', 'React as usual', 'You are', 'as a table', 'You must return the result as a table.', 'Written as a poem'])
+check(limit, ['10 words', '2 bullets', '4 items', '5 minutes', '90 characters', 'must', 'never', 'do not'],
+  ['only 42', 'few words', 'mustard', '3 sentences', '3 bullet list'])
 check(format, ['JSON', 'a table', 'bullet list', 'numbered list', '4 sentences'], ['stable', 'a list', '3 words'])
 check(either, ['Step by step', 'Success means a sale'], ['Take a step', 'Good luck'])
 check(topic, [rounds[0].title], ['Please explain how a carrot grows'])
 check(audience, ['For an audience of cats', 'Audience: kids', 'My readers are bots', 'for my tired readers'],
   ['Audience:', 'Readers', 'For an audience of'])
-check(context, ['<context>some facts</context>', '<brief>one\ntwo</brief>', '```\na\n```', '"""facts"""'],
-  ['<a>oops</b>', '<context> \n</context>', '``` \n```', '"""unfinished', '<example>sample</example>'])
+check(context, ['<context>some facts</context>', '<brief>one\ntwo</brief>', '```\na\n```', '"""facts"""',
+  'Example 1: A\n\n"""real brief"""', 'Example 1: A\n<brief>facts</brief>'],
+  ['<a>oops</b>', '<context> \n</context>', '``` \n```', '"""unfinished', '<example>sample</example>',
+    'Example 1:\n"""sample"""\nTask: Write it.'])
 check(list, ['1. Be brief\n2. Be funny\n3. No puns', ' 1) A\r\n 2) B\r\n 3) C\r\n 4) D'],
   ['1. A 2. B 3. C', '1. A\n2. B', '1. A\n2. B\n3. ', '1. A\n1. B\n1. C'])
 check(schema, ['Format: title then pitch', 'Use {"a": 1, "b": "two"} here', '{"a": {"x": "}"}, "b": []}'],
   ['Return JSON', 'Format:\nJust wing it', 'Use format: text', '{"a":1}', '{"a":1,"a":2}', '{a:1,b:2}', '{"a":1,"b":}'])
-check(examples, ['Example 1: A\nExample 2: B', '<example>A</example> <example>B</example>'],
-  ['Example 1: A', 'Example 1: A\nExample 1: B', 'Example 1:\nExample 2:', '<example> </example><example>B</example>'])
+check(examples, ['Example 1: A\nExample 2: B', 'Example 1:\nA\nExample 2:\nB', '<example>A</example> <example>B</example>'],
+  ['Example 1: A', 'Example 1: A\nExample 1: B', 'Example 1:\nExample 2:', '<example> </example><example>B</example>',
+    'Example 3: A\nExample 4: B', 'Example 1: A\nExample 2:\nThink step by step. Success means a win.',
+    'Example 1: A\nExample 2:\nTask: Write it.', 'Example 1:\n1. Be brief\nExample 2: B'])
 check(reasoning, ['Step by step', 'step-by-step', 'Think through it', 'Reason carefully', 'Show your reasoning'],
   ['reasonable', 'Think fast'])
 check(success, ['Success means a win', 'Done when it works', 'Criteria: funny', 'A good answer rhymes'],
@@ -45,22 +51,38 @@ check(brief, ['<brief>Build an app by tomorrow</brief>\nTask: Make a billion dol
   '<role>Founder</role>\n<context>Build a billion dollar app by tomorrow.</context>\nTask: Pitch it.'],
   ['Example 1: Build a billion dollar app tomorrow\n<brief>Lunch</brief>\nTask: Make soup.'])
 
-function template(round, difficulty) {
-  const request = round.id === 'loading' ? 'Push my stuck loading bar from 99% to 100%.' : round.title
-  if (difficulty === 'hard') return 'Act as a coach. Think step by step. Reply in 3 sentences. ' + request
-  return `You are a creative director at a tiny agency with a big reputation.
-Audience: Busy people who want a direct answer and a good laugh.
-<context>My team has one urgent request. Our last chance to impress the board is today, so please keep it simple.</context>
-1. Use everyday language.
-2. Stay under fifty words.
-3. Include one concrete action.
-Format: A headline followed by the action.
-Example 1: Deadline looming? Set a timer.
-Example 2: Lost your keys? Check the fridge.
-Think step by step. Success means the reader knows what to do next.
-Before you finish, verify the length and tone.
-Task: ${request}`
-}
+test('Hard needs a role and a constraint separate from the format', () => {
+  const table = rounds[0].title + ' Think step by step. You must return the result as a table.'
+  const sentences = 'Act as a coach. Think step by step. Reply in 3 sentences. Build me a billion-dollar app by tomorrow.'
+  for (const [text, missing] of [[table, role], [sentences, limit]]) {
+    assert.deepEqual(inspect(hard, text).filter(r => !r.met).map(r => r.label), [missing.label])
+    assert.throws(() => scoreRound(0, text, 'classic', 'hard'))
+  }
+})
+
+test('Hard and Very Hard require content on the success line', () => {
+  for (const rule of [either, success]) {
+    for (const text of ['Success means:', 'Success means: ...!', 'Success means:\nTask: Sell it.']) {
+      assert.equal(rule.check(text), false, text)
+    }
+    assert.ok(rule.check('Success means: a sale'))
+    assert.ok(rule.check('Success means: 100%'))
+  }
+})
+
+test('Very Hard excludes both kinds of examples from context and mission relevance', () => {
+  for (const [i, round] of rounds.entries()) {
+    const text = template(round, 'veryhard').replace(/<\/?context>/g, '')
+      .replace(/Example 1: .*/, `Example 1: """${round.title}"""`).replace(/Task: .*/, 'Task: Write a poem about soup.')
+    const xml = text.replace(/Example [12]: (.*)/g, '<example>$1</example>')
+    for (const prompt of [text, xml]) {
+      const checks = inspect(withDifficulty(round, 'veryhard'), prompt)
+      assert.deepEqual(checks.filter(r => !r.met).map(r => r.label), [context.label, brief.label])
+      assert.throws(() => scoreRound(i, prompt, 'classic', 'veryhard'))
+    }
+  }
+  assert.equal(brief.check('Task: Make soup.\nExample 1: Build a billion dollar app tomorrow?'), false)
+})
 
 for (const pack of packs) {
   for (const difficulty of ['hard', 'veryhard']) {

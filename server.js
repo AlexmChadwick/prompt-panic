@@ -55,7 +55,7 @@ async function submission(req) {
   let size = 0
   for await (const chunk of req.iterator({ destroyOnReturn: false })) {
     size += chunk.length
-    if (size > 16384) throw new RequestError(413, 'Submission too large.')
+    if (size > 64 * 1024) throw new RequestError(413, 'Submission too large.')
     chunks.push(chunk)
   }
   let body
@@ -178,8 +178,10 @@ export function createGameServer({ scoreGame, packIds = ['classic'], publicDir =
       } catch {
         throw new RequestError(400, 'Invalid run. Finish all five rounds before posting.')
       }
-      // Keep case and punctuation intact because the judge scores them.
-      const normalized = prompts.map(p => p.trim().replace(/\s+/gu, ' '))
+      // Hard and Very Hard score line breaks. Classic keeps its original whitespace rules.
+      const normalized = prompts.map(p => difficulty === 'classic'
+        ? p.trim().replace(/\s+/gu, ' ')
+        : p.trim().split(/\r?\n/).map(line => line.trim().replace(/[^\S\r\n]+/gu, ' ')).join('\n'))
       // Retain the classic digest format so pre-upgrade submissions still deduplicate.
       const key = difficulty !== 'classic' ? [pack, difficulty, ...normalized]
         : pack === 'classic' ? normalized : [pack, ...normalized]

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
+import { template } from '../fixtures/prompts.js'
 import { createGameServer } from '../server.js'
 import { rounds, scoreGame as scoreRanked } from '../public/game.js'
 
@@ -106,12 +107,55 @@ test('isolates rankings and duplicate checks by both pack and difficulty', async
 
 test('server recomputes Hard scores with the shared rules and length cap', async t => {
   const { post } = await fixture(t, { scorer: scoreRanked })
-  const prompts = rounds.map(r => ('Act as an editor. Think step by step. Use 3 sentences. ' + r.title).padEnd(700))
+  const prompts = rounds.map(r => template(r, 'hard').padEnd(700))
   const body = { name: 'Alex', difficulty: 'hard', prompts, score: 0 }
   const score = scoreRanked(prompts, 'classic', 'hard').score
   assert.deepEqual(await (await post(body)).json(), { rank: 1, entries: [{ name: 'Alex', score }] })
   assert.equal((await post({ ...body, difficulty: 'veryhard' })).status, 400)
   prompts[4] += ' '
+  assert.equal((await post(body)).status, 400)
+})
+
+test('Very Hard keeps a better final line and deduplicates retries', async t => {
+  const { post } = await fixture(t, { scorer: scoreRanked })
+  const prompts = rounds.map(r => template(r, 'veryhard')
+    .replace(/<context>.*<\/context>/, '<context>Here is the background for this project.</context>')
+    .replace('Task: ', 'Task: My career depends on this!\n').replace(/\.$/, '?'))
+  const name = 'LocalQA'
+  const body = { name, pack: 'classic', difficulty: 'veryhard', prompts }
+  const first = { name, score: 80 }
+  assert.deepEqual(await (await post(body)).json(), { rank: 1, entries: [first] })
+  const better = { ...body, prompts: prompts.map(p => p.replace('!\n', '! ')) }
+  const result = { rank: 1, entries: [{ name, score: 92 }, first] }
+  assert.deepEqual(await (await post(better)).json(), result)
+  assert.deepEqual(await (await post(better)).json(), result)
+})
+
+test('both hard modes preserve lines but normalize CRLF and horizontal spacing', async t => {
+  const { post } = await fixture(t)
+  for (const difficulty of ['hard', 'veryhard']) {
+    const body = { ...run(), difficulty }
+    assert.equal((await post(body)).status, 200)
+    body.prompts[1] = 'My\nsecret prompt'
+    assert.equal((await (await post(body)).json()).entries.length, 2)
+    body.prompts[1] = 'My\r\nsecret \t prompt'
+    assert.equal((await (await post(body)).json()).entries.length, 2)
+  }
+})
+
+test('Very Hard accepts five full Unicode prompts and still caps each round', async t => {
+  const { post } = await fixture(t, { scorer: scoreRanked })
+  const prompts = rounds.map(r => {
+    const text = template(r, 'veryhard')
+    return text.replace('Audience: ', 'Audience: ' + '家'.repeat(2000 - text.length))
+  })
+  const name = 'LocalQA'
+  const body = { name, pack: 'classic', difficulty: 'veryhard', prompts }
+  assert.ok(Buffer.byteLength(JSON.stringify(body)) > 16 * 1024)
+  const response = await post(body)
+  assert.equal(response.status, 200)
+  assert.deepEqual((await response.json()).entries, [{ name, score: 100 }])
+  prompts[0] += '家'
   assert.equal((await post(body)).status, 400)
 })
 
@@ -219,7 +263,7 @@ test('rejects malformed runs and untrusted names without inserting rows', async 
     assert.ok((await res.json()).error)
   }
   assert.equal((await post(run(), { 'Content-Type': 'text/plain' })).status, 415)
-  assert.equal((await post('x'.repeat(20000))).status, 413)
+  assert.equal((await post('x'.repeat(64 * 1024 + 1))).status, 413)
   assert.equal((await get('/api/leaderboard', { method: 'DELETE' })).status, 405)
   assert.deepEqual(await (await get()).json(), { entries: [] })
 })
