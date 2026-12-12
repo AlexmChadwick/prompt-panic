@@ -1,6 +1,6 @@
 import { extraPacks } from './extra.js'
 import { coding } from './coding.js'
-import { judgePrompt, withDifficulty } from './difficulty.js'
+import { judgePrompt, normalizePrompt, withDifficulty } from './difficulty.js'
 
 import { rule, ban, words } from './rules.js'
 
@@ -86,7 +86,7 @@ function packRounds(id) {
 }
 
 export function inspect(round, text) {
-  const clean = text.trim()
+  const clean = normalizePrompt(text, round.difficulty)
   return round.rules.map(r => ({
     label: r.label,
     met: /\p{L}/u.test(clean) && r.check(clean),

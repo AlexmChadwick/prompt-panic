@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
-import { template } from '../fixtures/prompts.js'
+import { exampleCases, formatRuns, soupPrompts, spacingPair, template } from '../fixtures/prompts.js'
 import { createGameServer } from '../server.js'
 import { rounds, scoreGame as scoreRanked } from '../public/game.js'
 
@@ -116,6 +116,25 @@ test('server recomputes Hard scores with the shared rules and length cap', async
   assert.equal((await post(body)).status, 400)
 })
 
+test('Hard and Very Hard spacing retries save the same score and digest', async t => {
+  const { post, dataDir } = await fixture(t, { scorer: scoreRanked })
+  const name = 'LocalQA'
+  const db = new DatabaseSync(join(dataDir, 'leaderboard.sqlite'), { readOnly: true })
+  try {
+    for (const [difficulty, score] of [['hard', 99], ['veryhard', 86]]) {
+      const pair = spacingPair(rounds, difficulty)
+      const key = ['classic', difficulty, ...pair[1]]
+      const digest = createHash('sha256').update(JSON.stringify(key)).digest('hex')
+      for (const prompts of pair) {
+        const response = await post({ name, difficulty, prompts })
+        assert.equal(response.status, 200)
+        assert.deepEqual(await response.json(), { rank: 1, entries: [{ name, score }] })
+        assert.equal(db.prepare('SELECT digest FROM scores WHERE difficulty = ?').get(difficulty).digest, digest)
+      }
+    }
+  } finally { db.close() }
+})
+
 test('Very Hard keeps a better final line and deduplicates retries', async t => {
   const { post } = await fixture(t, { scorer: scoreRanked })
   const prompts = rounds.map(r => template(r, 'veryhard')
@@ -124,11 +143,49 @@ test('Very Hard keeps a better final line and deduplicates retries', async t => 
   const name = 'LocalQA'
   const body = { name, pack: 'classic', difficulty: 'veryhard', prompts }
   const first = { name, score: 80 }
-  assert.deepEqual(await (await post(body)).json(), { rank: 1, entries: [first] })
   const better = { ...body, prompts: prompts.map(p => p.replace('!\n', '! ')) }
   const result = { rank: 1, entries: [{ name, score: 92 }, first] }
-  assert.deepEqual(await (await post(better)).json(), result)
-  assert.deepEqual(await (await post(better)).json(), result)
+  assert.equal(scoreRanked(prompts, 'classic', 'veryhard').score, 80)
+  assert.equal(scoreRanked(better.prompts, 'classic', 'veryhard').score, 92)
+  for (const [run, expected] of [[body, { rank: 1, entries: [first] }], [better, result],
+    [better, result], [body, { ...result, rank: 2 }]]) {
+    const response = await post(run)
+    assert.equal(response.status, 200)
+    assert.deepEqual(await response.json(), expected)
+  }
+})
+
+test('Very Hard rejects missions supplied only in example bodies', async t => {
+  const { post } = await fixture(t, { scorer: scoreRanked })
+  const variants = rounds.map(soupPrompts)
+  for (const i of variants[0].keys()) {
+    const prompts = variants.map(row => row[i])
+    assert.equal((await post({ name: 'LocalQA', difficulty: 'veryhard', prompts })).status, 400)
+  }
+})
+
+test('Very Hard posts real examples and keeps inline context references', async t => {
+  const { post } = await fixture(t, { scorer: scoreRanked })
+  for (const [name, change, score] of exampleCases) {
+    const prompts = rounds.map(r => change(template(r, 'veryhard')))
+    const response = await post({ name: 'LocalQA', difficulty: 'veryhard', prompts })
+    assert.equal(response.status, score === null ? 400 : 200, name)
+    if (score !== null) {
+      const { entries, rank } = await response.json()
+      assert.equal(entries[rank - 1].score, score, name)
+    }
+  }
+})
+
+test('Hard requires a role regardless of where the format request wraps', async t => {
+  const { post } = await fixture(t, { scorer: scoreRanked })
+  for (const prompts of formatRuns(rounds)) {
+    assert.equal((await post({ name: 'LocalQA', difficulty: 'hard', prompts })).status, 400, prompts[0])
+  }
+  for (const role of ['As an expert, help.', 'Hello. As a coach, help.', 'Hi.\nAs an editor, help.', 'You are a coach.', 'Act as a coach.']) {
+    const prompts = rounds.map(r => template(r, 'hard').replace('Act as a coach.', role))
+    assert.equal((await post({ name: 'LocalQA', difficulty: 'hard', prompts })).status, 200, role)
+  }
 })
 
 test('both hard modes preserve lines but normalize CRLF and horizontal spacing', async t => {
@@ -140,23 +197,64 @@ test('both hard modes preserve lines but normalize CRLF and horizontal spacing',
     assert.equal((await (await post(body)).json()).entries.length, 2)
     body.prompts[1] = 'My\r\nsecret \t prompt'
     assert.equal((await (await post(body)).json()).entries.length, 2)
+    body.prompts[1] = 'My\n\nsecret prompt'
+    assert.equal((await (await post(body)).json()).entries.length, 3)
   }
 })
 
-test('Very Hard accepts five full Unicode prompts and still caps each round', async t => {
+test('Very Hard accepts full Unicode and quote-escaped prompts and still caps each round', async t => {
   const { post } = await fixture(t, { scorer: scoreRanked })
-  const prompts = rounds.map(r => {
-    const text = template(r, 'veryhard')
-    return text.replace('Audience: ', 'Audience: ' + '家'.repeat(2000 - text.length))
-  })
   const name = 'LocalQA'
-  const body = { name, pack: 'classic', difficulty: 'veryhard', prompts }
-  assert.ok(Buffer.byteLength(JSON.stringify(body)) > 16 * 1024)
-  const response = await post(body)
-  assert.equal(response.status, 200)
-  assert.deepEqual((await response.json()).entries, [{ name, score: 100 }])
-  prompts[0] += '家'
-  assert.equal((await post(body)).status, 400)
+  for (const [char, bytes] of [['家', 23813], ['"', 16979]]) {
+    const prompts = rounds.map(r => {
+      const text = template(r, 'veryhard')
+      return text.replace('Audience: ', 'Audience: ' + char.repeat(2000 - text.length))
+    })
+    const body = { name, pack: 'classic', difficulty: 'veryhard', prompts }
+    assert.equal(Buffer.byteLength(JSON.stringify(body)), bytes)
+    const response = await post(body)
+    assert.equal(response.status, 200)
+    const { entries, rank } = await response.json()
+    assert.deepEqual(entries[rank - 1], { name, score: 100 })
+    prompts[0] += char
+    assert.equal((await post(body)).status, 400)
+  }
+})
+
+test('both harder modes require meaningful success criteria when used for a check', async t => {
+  const { post } = await fixture(t, { scorer: scoreRanked })
+  for (const difficulty of ['hard', 'veryhard']) {
+    for (const value of ['', '...!', '100%', 'a sale']) {
+      const replace = difficulty === 'hard' ? 'Think step by step.' : 'Success means the reader knows what to do next.'
+      const prompts = rounds.map(r => template(r, difficulty).replace(replace, 'Success means: ' + value + '\n'))
+      const response = await post({ name: 'LocalQA', difficulty, prompts })
+      assert.equal(response.status, value === '100%' || value === 'a sale' ? 200 : 400)
+    }
+  }
+})
+
+test('Hard requires a constraint beyond the three-sentence format', async t => {
+  const { post } = await fixture(t, { scorer: scoreRanked })
+  for (const limit of ['', '10 words', '2 bullets', '4 items', '5 minutes', '90 characters', '2 lines', '3 paragraphs', '4 steps', 'must', 'never', 'do not']) {
+    const prompts = rounds.map(r => template(r, 'hard').replace('You must reply', 'Reply') + (limit && ' ' + limit))
+    assert.equal((await post({ name: 'LocalQA', difficulty: 'hard', prompts })).status, limit ? 200 : 400, limit)
+  }
+})
+
+test('fixed and chunked POSTs enforce the 64 KiB cap before parsing JSON', async t => {
+  const { get } = await fixture(t)
+  for (const chunked of [false, true]) {
+    for (const [json, status] of [[JSON.stringify(run()), 200], ['{', 400]]) {
+      for (const size of [65536, 65537]) {
+        const text = json.padEnd(size)
+        const body = chunked ? new Blob([text]).stream() : text
+        const response = await get('/api/leaderboard', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body, duplex: 'half'
+        })
+        assert.equal(response.status, size > 65536 ? 413 : status)
+      }
+    }
+  }
 })
 
 test('unknown difficulties cannot fall back to Classic', async t => {

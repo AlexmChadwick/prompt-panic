@@ -3,12 +3,23 @@ import { words } from './rules.js'
 
 export const difficulties = { classic: 'Classic', hard: 'Hard', veryhard: 'Very Hard' }
 
+export function normalizePrompt(text, difficulty) {
+  if (difficulty !== 'hard' && difficulty !== 'veryhard') return text.trim()
+  return text.trim().split(/\r?\n/).map(line => line.trim().replace(/[^\S\r\n]+/gu, ' ')).join('\n')
+}
+
 function requirement(label, sourceKey, check) {
   return { label, sourceKey, check }
 }
 
-const role = requirement('Give me a job (“You are…”)', 'openai',
-  s => /\b(?:you are|act as)\s+\p{L}/iu.test(s) || /(?:^|[.!?])[ \t]*as an?[ \t]+(?!table\b)\p{L}/imu.test(s))
+const outputFormat = /^(?:(?:bullet(?:ed)?|numbered|ordered|unordered)[ -])?(?:list|table|json|xml|csv|markdown|paragraph|sentence|bullet|format)\b/i
+const role = requirement('Give me a job (“You are…”)', 'openai', s => {
+  if (/\b(?:you are|act as)\s+\p{L}/iu.test(s)) return true
+  for (const match of s.matchAll(/(?:^|[.!?])\s*as an?[ \t]+(\p{L}[^.!?\n]*)/giu)) {
+    if (!outputFormat.test(match[1])) return true
+  }
+  return false
+})
 const constraint = requirement('Set a limit or say “must”', 'google',
   s => /\b(?:must|never|do not|\d+\s+(?:word|bullet(?![ -]list\b)|item|minute|character|line|paragraph|step)s?)\b/i.test(s))
 const format = requirement('Pick a format like JSON or 3 sentences', 'google',
@@ -22,10 +33,12 @@ const hard = [
   requirement('Step by step or “success means…”', 'survey', s => reasoning.check(s) || success.check(s))
 ]
 
+const fence = /<([a-zA-Z][\w:.-]*)>([\s\S]*?)<\/\1>|(```|"""|''')([\s\S]*?)\3/g
+
 function context(brief) {
   const named = brief.match(/<context>([\s\S]*?)<\/context>/)?.[1].trim()
   if (named) return named
-  for (const match of brief.matchAll(/<([a-zA-Z][\w:.-]*)>([\s\S]*?)<\/\1>|(```|"""|''')([\s\S]*?)\3/g)) {
+  for (const match of brief.matchAll(fence)) {
     const content = (match[2] ?? match[4]).trim()
     if (content) return content
   }
@@ -63,9 +76,22 @@ function schema(s) {
   return false
 }
 
+// Only newlines outside quoted or tagged content can start a section.
+const fenceOrNewline = new RegExp(fence.source + '|\\r?\\n', 'g')
+function* sectionLines(text) {
+  let start = 0
+  for (const match of text.matchAll(fenceOrNewline)) {
+    if (!match[0].endsWith('\n')) continue
+    yield text.slice(start, match.index)
+    start = match.index + match[0].length
+  }
+  yield text.slice(start)
+}
+
 function startsSection(line) {
-  return !line || /^(?:\d+[.)]\s+|[\w -]+:|<[a-z])/i.test(line) ||
-    /^(?:think\b|step[ -]by[ -]step|reason\b|show your reasoning|success means|done when|a good answer)/i.test(line) ||
+  return /^(?:\d+[.)]\s+|[\w -]+:)/i.test(line) ||
+    /^(?:write|return|reply|respond|provide|explain|summarize|give me|you must|do not)\b/i.test(line) ||
+    /^(?:please|kindly|think|reason|step[ -]by[ -]step|show your reasoning|success means|done when|a good answer)\b/i.test(line) ||
     /^(?:before you finish|double[ -]check|verify\b|check your answer)/i.test(line)
 }
 
@@ -78,15 +104,24 @@ function parseExamples(s) {
   const brief = []
   const labels = new Set()
   let label
-  // A labelled example runs to the next Example N, blank line, numbered rule,
-  // section heading, opening tag or standalone reasoning, success or review instruction.
-  for (const line of text.split(/\r?\n|(?=\bexample[ \t]+\d+\b)/i)) {
+  let awaitingField = false
+  let blank = false
+  for (const line of sectionLines(text)) {
     const part = line.trim()
-    const match = part.match(/^example[ \t]+(\d+)\b[ \t:.)-]*(.*)/i)
+    if (label && !part) {
+      blank = true
+      continue
+    }
+    const match = part.match(/^ex(?:ample|\.)?[ \t]+(\d+)\b[ \t:.)-]*(.*)/is)
+    const body = match?.[2] ?? part
+    const field = body.match(/^(?:input|output)[ \t]*:[ \t]*(.*)/is)
+    const tag = /^<[a-z]/i.test(part)
     if (match) label = match[1]
-    else if (startsSection(part)) label = undefined
+    else if (!field && (blank || (tag && !awaitingField) || startsSection(part))) label = undefined
     if (!label) brief.push(line)
-    else if (match?.[2] ?? part) labels.add(label)
+    else if (field?.[1] ?? body) labels.add(label)
+    awaitingField = Boolean(label && field && !field[1])
+    blank = false
   }
   return { brief: brief.join('\n'), enough: blocks >= 2 || (labels.has('1') && labels.has('2')) }
 }
@@ -117,8 +152,9 @@ const veryHard = [
 ]
 
 export function judgePrompt(round, text) {
-  if (round.difficulty !== 'veryhard') return judge(text.trim(), round.id, round.topics)
-  const { brief } = parseExamples(text)
+  const clean = normalizePrompt(text, round.difficulty)
+  if (round.difficulty !== 'veryhard') return judge(clean, round.id, round.topics)
+  const { brief } = parseExamples(clean)
   return judge((context(brief) + '\n' + lastLine(brief)).trim(), round.id, round.topics)
 }
 
@@ -134,8 +170,8 @@ export function withDifficulty(round, difficulty = 'classic') {
   mission.placeholder = very ? 'You are…\nAudience: …\n<context>…</context>' : 'Act as a wildly overqualified…'
   mission.voiceTip = 'Say “new line” between instructions. Type the punctuation after.'
   mission.hint = very
-    ? 'Wrap the brief in <context> and </context>. Try “Format: headline, then pitch”. Finish with “Task:” and the mission. Yes, this is still one question.'
-    : 'Try “Act as a coach. Think step by step. You must reply in 3 sentences.” Add the mission. My mind reader is on lunch.'
-  if (round.id === 'loading') mission.hint += ' Tell the bar to hit 100%. It won’t take a hint.'
+    ? 'Wrap the brief in <context> and </context>. Try “Format: headline, then pitch”. Finish with “Task:” and the mission.'
+    : 'Try “Act as a coach. Think step by step. You must reply in 3 sentences.” Add the mission.'
+  if (round.id === 'loading') mission.hint += ' Tell the bar to hit 100%.'
   return mission
 }

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { template } from '../fixtures/prompts.js'
-import { withDifficulty } from '../public/difficulty.js'
+import { exampleCases, formatRuns, soupPrompts, spacingPair, template } from '../fixtures/prompts.js'
+import { judgePrompt, normalizePrompt, withDifficulty } from '../public/difficulty.js'
 import { inspect, packs, rounds, scoreGame, scoreRound } from '../public/game.js'
 import { judge } from '../public/judge.js'
 import { sources } from '../public/sources.js'
@@ -11,6 +12,22 @@ const very = withDifficulty(rounds[0], 'veryhard')
 const [role, limit, format, either, topic] = hard.rules
 const [, audience, context, list, schema, examples, reasoning, success, verify, task, budget, brief] = very.rules
 
+test('the reading list keeps the survey link and credit without a description', () => {
+  const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8')
+  assert.match(html, /Hard and Very Hard turn real prompting techniques into a checklist\.<\/p>/)
+  assert.deepEqual(sources.survey, ['Schulhoff et al.', 2024,
+    'The Prompt Report: A Systematic Survey of Prompt Engineering Techniques', 'https://arxiv.org/abs/2406.06608'])
+})
+
+test('harder hints end with the mission instruction or the loading bar target', () => {
+  const loading = packs.flatMap(p => p.rounds).find(r => r.id === 'loading')
+  assert.match(hard.hint, /Add the mission\.$/)
+  assert.match(very.hint, /Finish with “Task:” and the mission\.$/)
+  for (const round of [hard, very]) {
+    assert.equal(withDifficulty(loading, round.difficulty).hint, round.hint + ' Tell the bar to hit 100%.')
+  }
+})
+
 function check(rule, yes, no) {
   test(rule.label, () => {
     assert.ok(Object.hasOwn(sources, rule.sourceKey))
@@ -19,9 +36,10 @@ function check(rule, yes, no) {
   })
 }
 
-check(role, ['You are a coach', 'ACT AS editor', 'As an expert', 'Hello. As a coach, help.', 'Hi\nAs an editor, help.'],
-  ['You seem nice', 'React as usual', 'You are', 'as a table', 'You must return the result as a table.', 'Written as a poem'])
-check(limit, ['10 words', '2 bullets', '4 items', '5 minutes', '90 characters', 'must', 'never', 'do not'],
+check(role, ['You are a coach', 'ACT AS editor', 'As an expert', 'Hello. As a coach, help.', 'Hi.\nAs an editor, help.'],
+  ['You seem nice', 'React as usual', 'You are', 'as a table', 'You must return the result as a table.', 'Written as a poem',
+    'Hi\nAs an editor, help.', 'As a list.', 'As a numbered list.', 'As a bullet list.', 'As a bulleted list.', 'As a JSON object.'])
+check(limit, ['10 words', '2 bullets', '4 items', '5 minutes', '90 characters', '2 lines', '3 paragraphs', '4 steps', 'must', 'never', 'do not'],
   ['only 42', 'few words', 'mustard', '3 sentences', '3 bullet list'])
 check(format, ['JSON', 'a table', 'bullet list', 'numbered list', '4 sentences'], ['stable', 'a list', '3 words'])
 check(either, ['Step by step', 'Success means a sale'], ['Take a step', 'Good luck'])
@@ -29,17 +47,22 @@ check(topic, [rounds[0].title], ['Please explain how a carrot grows'])
 check(audience, ['For an audience of cats', 'Audience: kids', 'My readers are bots', 'for my tired readers'],
   ['Audience:', 'Readers', 'For an audience of'])
 check(context, ['<context>some facts</context>', '<brief>one\ntwo</brief>', '```\na\n```', '"""facts"""',
-  'Example 1: A\n\n"""real brief"""', 'Example 1: A\n<brief>facts</brief>'],
+  'Example 1: A\n\n"""real brief"""', 'Example 1: A\n<brief>facts</brief>', 'Example 1: A\n<context>facts</context>'],
   ['<a>oops</b>', '<context> \n</context>', '``` \n```', '"""unfinished', '<example>sample</example>',
-    'Example 1:\n"""sample"""\nTask: Write it.'])
+    'Example 1:\n"""sample"""\nTask: Write it.', 'Example 1:\nInput: """a\nTask: <brief>sample</brief>\nb"""\nOutput: OK.',
+    'Example 1: Sample\n\nInput: <request>sample</request>\nOutput: OK.'])
 check(list, ['1. Be brief\n2. Be funny\n3. No puns', ' 1) A\r\n 2) B\r\n 3) C\r\n 4) D'],
   ['1. A 2. B 3. C', '1. A\n2. B', '1. A\n2. B\n3. ', '1. A\n1. B\n1. C'])
 check(schema, ['Format: title then pitch', 'Use {"a": 1, "b": "two"} here', '{"a": {"x": "}"}, "b": []}'],
   ['Return JSON', 'Format:\nJust wing it', 'Use format: text', '{"a":1}', '{"a":1,"a":2}', '{a:1,b:2}', '{"a":1,"b":}'])
-check(examples, ['Example 1: A\nExample 2: B', 'Example 1:\nA\nExample 2:\nB', '<example>A</example> <example>B</example>'],
+check(examples, ['Example 1: A\nExample 2: B', 'Example 1:\nA\nExample 2:\nB', '<example>A</example> <example>B</example>',
+  'Ex 1: A\nEx 2: B', 'example 1 - A\nExample 2) B', 'Example 1 A\nExample 2 B'],
   ['Example 1: A', 'Example 1: A\nExample 1: B', 'Example 1:\nExample 2:', '<example> </example><example>B</example>',
     'Example 3: A\nExample 4: B', 'Example 1: A\nExample 2:\nThink step by step. Success means a win.',
-    'Example 1: A\nExample 2:\nTask: Write it.', 'Example 1:\n1. Be brief\nExample 2: B'])
+    'Example 1: A\nExample 2:\nTask: Write it.', 'Example 1:\n1. Be brief\nExample 2: B',
+    'Example 1: A\nExample 2:\nInput:\nOutput:', '1. A\n2. B', 'Ex 1: A',
+    'Example 1: A\nExample 2:\nPlease think step by step.', 'Example 1: A\nExample 2:\nReturn the result.',
+    '<context>Facts\nExample 1: A\nExample 2: B\n</context>'])
 check(reasoning, ['Step by step', 'step-by-step', 'Think through it', 'Reason carefully', 'Show your reasoning'],
   ['reasonable', 'Think fast'])
 check(success, ['Success means a win', 'Done when it works', 'Criteria: funny', 'A good answer rhymes'],
@@ -70,12 +93,36 @@ test('Hard and Very Hard require content on the success line', () => {
   }
 })
 
-test('Very Hard excludes both kinds of examples from context and mission relevance', () => {
+for (const [difficulty, score] of [['hard', 99], ['veryhard', 86]]) {
+  test(difficulty + ' judges the same text it hashes, including the live checks', () => {
+    const [spaced, single] = spacingPair(rounds, difficulty)
+    const expected = scoreGame(single, 'classic', difficulty)
+    assert.equal(expected.score, score)
+    for (const prompts of [spaced, spaced.map(p => p.replaceAll(' ', ' \t ').replaceAll('\n', '  \r\n  '))]) {
+      prompts.forEach((p, i) => {
+        const round = withDifficulty(rounds[i], difficulty)
+        assert.equal(normalizePrompt(p, difficulty), single[i])
+        assert.deepEqual(inspect(round, p), inspect(round, single[i]))
+        assert.deepEqual(judgePrompt(round, p), judgePrompt(round, single[i]))
+      })
+      assert.deepEqual(scoreGame(prompts, 'classic', difficulty), expected)
+    }
+  })
+}
+
+test('Hard rejects both wrapped and inline format requests without a role', () => {
+  for (const prompts of formatRuns(rounds)) {
+    prompts.forEach((p, i) => {
+      const checks = inspect(withDifficulty(rounds[i], 'hard'), p)
+      assert.deepEqual(checks.filter(r => !r.met).map(r => r.label), [role.label])
+    })
+    assert.throws(() => scoreGame(prompts, 'classic', 'hard'), /Incomplete round/)
+  }
+})
+
+test('Very Hard excludes labelled examples and XML from context and mission relevance', () => {
   for (const [i, round] of rounds.entries()) {
-    const text = template(round, 'veryhard').replace(/<\/?context>/g, '')
-      .replace(/Example 1: .*/, `Example 1: """${round.title}"""`).replace(/Task: .*/, 'Task: Write a poem about soup.')
-    const xml = text.replace(/Example [12]: (.*)/g, '<example>$1</example>')
-    for (const prompt of [text, xml]) {
+    for (const prompt of soupPrompts(round)) {
       const checks = inspect(withDifficulty(round, 'veryhard'), prompt)
       assert.deepEqual(checks.filter(r => !r.met).map(r => r.label), [context.label, brief.label])
       assert.throws(() => scoreRound(i, prompt, 'classic', 'veryhard'))
@@ -83,6 +130,18 @@ test('Very Hard excludes both kinds of examples from context and mission relevan
   }
   assert.equal(brief.check('Task: Make soup.\nExample 1: Build a billion dollar app tomorrow?'), false)
 })
+
+for (const [name, change, score] of exampleCases) {
+  test('Very Hard examples with ' + name, () => {
+    const prompts = rounds.map(r => change(template(r, 'veryhard')))
+    prompts.forEach((p, i) => {
+      const checks = inspect(withDifficulty(rounds[i], 'veryhard'), p)
+      assert.deepEqual(checks.filter(r => !r.met).map(r => r.label), score === null ? [examples.label] : [])
+    })
+    if (score === null) assert.throws(() => scoreGame(prompts, 'classic', 'veryhard'), /Incomplete round/)
+    else assert.equal(scoreGame(prompts, 'classic', 'veryhard').score, score)
+  })
+}
 
 for (const pack of packs) {
   for (const difficulty of ['hard', 'veryhard']) {

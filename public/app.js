@@ -454,7 +454,8 @@ for (const [author, year, title, url, tip] of Object.values(sources)) {
   link.textContent = title
   const credit = document.createElement('small')
   credit.textContent = author + ' · ' + (year ?? 'Undated guide')
-  item.append(link, credit, tip)
+  item.append(link, credit)
+  if (tip) item.append(tip)
   $('sources').append(item)
 }
 $('closeBtn').onclick = $('gotIt').onclick = $('retry').onclick = () => $('dialog').close()

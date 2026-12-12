@@ -25,5 +25,5 @@ export const sources = {
   liu: ['Liu et al.', 2023, 'Lost in the Middle: How Language Models Use Long Contexts',
     'https://arxiv.org/abs/2307.03172', 'Where you put key facts can matter.'],
   survey: ['Schulhoff et al.', 2024, 'The Prompt Report: A Systematic Survey of Prompt Engineering Techniques',
-    'https://arxiv.org/abs/2406.06608', 'Explore more prompting techniques.']
+    'https://arxiv.org/abs/2406.06608']
 }

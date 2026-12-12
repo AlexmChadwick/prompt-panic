@@ -6,7 +6,7 @@ import { isIP } from 'node:net'
 import { extname, join, resolve, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
-import { difficulties } from './public/difficulty.js'
+import { difficulties, normalizePrompt } from './public/difficulty.js'
 
 const types = new Map(Object.entries({
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -181,7 +181,7 @@ export function createGameServer({ scoreGame, packIds = ['classic'], publicDir =
       // Hard and Very Hard score line breaks. Classic keeps its original whitespace rules.
       const normalized = prompts.map(p => difficulty === 'classic'
         ? p.trim().replace(/\s+/gu, ' ')
-        : p.trim().split(/\r?\n/).map(line => line.trim().replace(/[^\S\r\n]+/gu, ' ')).join('\n'))
+        : normalizePrompt(p, difficulty))
       // Retain the classic digest format so pre-upgrade submissions still deduplicate.
       const key = difficulty !== 'classic' ? [pack, difficulty, ...normalized]
         : pack === 'classic' ? normalized : [pack, ...normalized]
