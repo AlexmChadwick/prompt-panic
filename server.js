@@ -172,21 +172,21 @@ export function createGameServer({ scoreGame, packIds = ['classic'], publicDir =
       const { name, prompts } = body
       const pack = validatePack(body.pack)
       const difficulty = validateDifficulty(query, body.difficulty)
-      let score
+      let run
       try {
-        score = scoreGame(prompts, pack, difficulty).score
+        run = scoreGame(prompts, pack, difficulty, { includeNormalized: difficulty !== 'classic' })
       } catch {
         throw new RequestError(400, 'Invalid run. Finish all five rounds before posting.')
       }
-      // Hard and Very Hard score line breaks. Classic keeps its original whitespace rules.
-      const normalized = prompts.map(p => difficulty === 'classic'
-        ? p.trim().replace(/\s+/gu, ' ')
-        : normalizePrompt(p, difficulty))
+      // Reuse the scored text. Custom scorers may return only a score.
+      const normalized = difficulty === 'classic'
+        ? prompts.map(p => p.trim().replace(/\s+/gu, ' '))
+        : run.normalized ?? prompts.map(p => normalizePrompt(p, difficulty))
       // Retain the classic digest format so pre-upgrade submissions still deduplicate.
       const key = difficulty !== 'classic' ? [pack, difficulty, ...normalized]
         : pack === 'classic' ? normalized : [pack, ...normalized]
       const digest = createHash('sha256').update(JSON.stringify(key)).digest('hex')
-      insert.run(pack, difficulty, name, score, digest)
+      insert.run(pack, difficulty, name, run.score, digest)
       const saved = find.get(digest)
       if (saved.name !== name) throw new RequestError(409, 'This run is already on the leaderboard under another name.')
       json(res, 200, { ...rank.get(pack, difficulty, saved.score, saved.score, saved.id), entries: top.all(pack, difficulty) })

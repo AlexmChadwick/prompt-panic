@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { qaCases } from '../fixtures/qa.js'
 import { exampleCases, formatRuns, soupPrompts, spacingPair, template } from '../fixtures/prompts.js'
 import { judgePrompt, normalizePrompt, withDifficulty } from '../public/difficulty.js'
 import { inspect, packs, rounds, scoreGame, scoreRound } from '../public/game.js'
@@ -36,9 +37,9 @@ function check(rule, yes, no) {
   })
 }
 
-check(role, ['You are a coach', 'ACT AS editor', 'As an expert', 'Hello. As a coach, help.', 'Hi.\nAs an editor, help.'],
+check(role, ['You are a coach', 'ACT AS editor', 'As an expert', 'Hello. As a coach, help.', 'Hi.\nAs an editor, help.', 'Hi\nAs an editor, help.'],
   ['You seem nice', 'React as usual', 'You are', 'as a table', 'You must return the result as a table.', 'Written as a poem',
-    'Hi\nAs an editor, help.', 'As a list.', 'As a numbered list.', 'As a bullet list.', 'As a bulleted list.', 'As a JSON object.'])
+    'As a list.', 'As a numbered list.', 'As a bullet list.', 'As a bulleted list.', 'As a JSON object.'])
 check(limit, ['10 words', '2 bullets', '4 items', '5 minutes', '90 characters', '2 lines', '3 paragraphs', '4 steps', 'must', 'never', 'do not'],
   ['only 42', 'few words', 'mustard', '3 sentences', '3 bullet list'])
 check(format, ['JSON', 'a table', 'bullet list', 'numbered list', '4 sentences'], ['stable', 'a list', '3 words'])
@@ -169,11 +170,66 @@ for (const pack of packs) {
 test('structure earns a capped bonus and cannot rescue an unrelated mission', () => {
   for (const round of [hard, very]) {
     const text = template(round, round.difficulty)
-    const input = round === hard ? text : text.match(/<context>(.*)<\/context>/)[1] + '\n' + text.split('\n').at(-1)
+    const input = round === hard ? text : text.match(/<context>(.*)<\/context>/)[1] + '\n' + round.title
     const base = judge(input, round.id)
     assert.deepEqual(scoreRound(0, text, 'classic', round.difficulty),
       { ...base, score: Math.min(100, base.score + round.bonus) })
     assert.throws(() => scoreRound(1, text, 'classic', round.difficulty))
   }
   assert.throws(() => scoreRound(0, template(hard, 'hard'), 'classic', 'unknown'))
+})
+
+for (const { name, difficulty, prompts, expected, retries = [] } of qaCases(rounds)) {
+  test(difficulty + ' QA ' + name, () => {
+    const rules = { role, context, examples, task, brief }
+    const missing = Array.isArray(expected) ? expected.map(key => rules[key].label) : []
+    let baseline
+    for (const run of [prompts, ...retries]) {
+      const results = run.map((text, i) => {
+        const round = withDifficulty(rounds[i], difficulty)
+        const checks = inspect(round, text)
+        assert.deepEqual(checks.filter(c => !c.met).map(c => c.label), missing, round.id)
+        const score = () => scoreRound(i, text, 'classic', difficulty)
+        if (missing.length) return assert.throws(score, /Incomplete round/)
+        const base = judgePrompt(round, text)
+        const result = score()
+        assert.deepEqual(result, { ...base, score: Math.min(100, base.score + round.bonus) })
+        return result
+      })
+      const play = () => scoreGame(run, 'classic', difficulty)
+      if (missing.length) assert.throws(play, /Incomplete round/)
+      else {
+        const game = play()
+        assert.equal(game.score, expected)
+        assert.deepEqual(game.results, results)
+        baseline ??= game
+        assert.deepEqual(game, baseline)
+      }
+    }
+  })
+}
+
+test('Very Hard uses only the preferred context and the actual final task', () => {
+  for (const base of rounds) {
+    const round = withDifficulty(base, 'veryhard')
+    const context = '<brief>Other</brief>\n<context>Facts</context>'
+    const prefix = context + '\nNotes: ' + base.title + '\nEx. 1: A\nEx. 2: B\n'
+    const question = 'Can you ' + base.title[0].toLowerCase() + base.title.slice(1, -1) + '?'
+    assert.deepEqual(judgePrompt(round, prefix + question), judge('Facts\n' + question, base.id))
+    assert.deepEqual(judgePrompt(round, prefix + 'Task: ' + base.title), judge('Facts\n' + base.title, base.id))
+    for (const incomplete of [prefix, prefix + 'Output:\n' + question, 'Task: ' + base.title]) {
+      assert.deepEqual(judgePrompt(round, incomplete), judge('', base.id))
+    }
+  }
+})
+
+test('Very Hard keeps field values and context separate from instructions', () => {
+  const values = ['As an editor, help.', 'Audience: readers', 'Format: JSON', 'Think step by step.',
+    'Success means a win.', 'Verify.', 'Task: help']
+  for (const [i, rule] of [role, audience, schema, reasoning, success, verify, task].entries()) {
+    assert.equal(rule.check('Example 1: A\nInput:\n\n' + values[i]), false, rule.label)
+    assert.equal(rule.check('<context>\n' + values[i] + '\n</context>'), false, rule.label)
+  }
+  assert.equal(list.check('1. A\nNotes: B\n2. B\n3. C'), false)
+  assert.equal(list.check('Example 1: A\nOutput:\n1. A\n2. B\n3. C'), false)
 })

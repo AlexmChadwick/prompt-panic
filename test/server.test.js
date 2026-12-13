@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
+import { qaCases } from '../fixtures/qa.js'
 import { exampleCases, formatRuns, soupPrompts, spacingPair, template } from '../fixtures/prompts.js'
 import { createGameServer } from '../server.js'
 import { rounds, scoreGame as scoreRanked } from '../public/game.js'
@@ -397,3 +398,21 @@ test('returns the top 50 and the actual rank outside them', async t => {
   assert.equal(entries.length, 50)
   assert.equal(entries.at(-1).score, 51)
 })
+
+for (const { name, difficulty, prompts, expected, retries = [] } of qaCases(rounds)) {
+  test('POST ' + difficulty + ' QA ' + name, async t => {
+    const { post, dataDir } = await fixture(t, { scorer: scoreRanked })
+    const accepted = typeof expected === 'number'
+    const entries = accepted ? [{ name: 'LocalQA', score: expected }] : []
+    for (const run of [prompts, ...retries]) {
+      const response = await post({ name: 'LocalQA', difficulty, prompts: run })
+      assert.equal(response.status, accepted ? 200 : 400)
+      if (accepted) assert.deepEqual(await response.json(), { rank: 1, entries })
+    }
+    const db = new DatabaseSync(join(dataDir, 'leaderboard.sqlite'), { readOnly: true })
+    try {
+      const rows = db.prepare('SELECT name, score FROM scores').all()
+      assert.deepEqual(rows.map(row => ({ ...row })), entries)
+    } finally { db.close() }
+  })
+}

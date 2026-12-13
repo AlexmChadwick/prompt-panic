@@ -1,7 +1,7 @@
-import { packs, inspect, refusal, scoreGame, scoreRound } from './game.js'
+import { packs, evaluate, inspect, refusal, scoreGame, scoreRound } from './game.js'
 import { categories, createDeck, scoreQuestion } from './freeplay.js'
 import { createVoice } from './voice.js'
-import { difficulties, judgePrompt, withDifficulty } from './difficulty.js'
+import { difficulties, withDifficulty } from './difficulty.js'
 import { sources } from './sources.js'
 
 const $ = id => document.getElementById(id)
@@ -159,7 +159,7 @@ function refresh() {
   $('counter').textContent = text.length + ' / ' + round.limit
   $('counter').classList.toggle('low', text.length >= round.limit * .9)
   $('message').hidden = true
-  const checks = inspect(round, text)
+  const { checks, result } = evaluate(round, text)
   let earned = false
   checks.forEach(({met, count}, i) => {
     const item = $('rules').children[i]
@@ -170,7 +170,7 @@ function refresh() {
     item.querySelector('small').textContent = count
   })
   if (earned) chirp(checks.every(r => r.met) ? [620, 840] : [620])
-  const chaos = judgePrompt(round, text).chaos
+  const { chaos } = result
   $('meter').setAttribute('aria-valuenow', chaos)
   Array.from($('segments').children).forEach((el, i) => el.classList.toggle('on', i < Math.round(chaos / 10)))
   react(chaos > 65 ? 'panic' : chaos > 35 ? 'smug' : 'happy')

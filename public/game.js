@@ -1,6 +1,6 @@
 import { extraPacks } from './extra.js'
 import { coding } from './coding.js'
-import { judgePrompt, normalizePrompt, withDifficulty } from './difficulty.js'
+import { evaluatePrompt, withDifficulty } from './difficulty.js'
 
 import { rule, ban, words } from './rules.js'
 
@@ -85,13 +85,19 @@ function packRounds(id) {
   return pack.rounds
 }
 
-export function inspect(round, text) {
-  const clean = normalizePrompt(text, round.difficulty)
-  return round.rules.map(r => ({
+export function evaluate(round, text, limit) {
+  const prompt = evaluatePrompt(round, text, limit)
+  const hasLetters = /\p{L}/u.test(prompt.text)
+  const checks = round.rules.map(r => ({
     label: r.label,
-    met: /\p{L}/u.test(clean) && r.check(clean),
-    count: r.count ? r.count(clean) + '/' + r.target : ''
+    met: hasLetters && r.check(prompt.text, prompt),
+    count: r.count ? r.count(prompt.text, prompt) + '/' + r.target : ''
   }))
+  return { checks, result: prompt.result, normalized: prompt.text }
+}
+
+export function inspect(round, text) {
+  return evaluate(round, text).checks
 }
 
 // Comic interruptions, shared by both scoring paths. Caps alone are part of the game.
@@ -110,22 +116,27 @@ export function refusal(text) {
   return null
 }
 
-export function scoreRound(index, text, pack = 'classic', difficulty = 'classic') {
-  const round = withDifficulty(packRounds(pack)[index], difficulty)
-  if (!round || typeof text !== 'string' || text.length > round.limit || refusal(text) ||
-      !inspect(round, text).every(r => r.met)) throw new Error('Incomplete round')
-  const result = judgePrompt(round, text)
+function grade(round, text) {
+  if (!round || typeof text !== 'string') throw new Error('Incomplete round')
+  const { checks, result, normalized } = evaluate(round, text, round.limit)
+  if (!checks.every(r => r.met) || refusal(text)) throw new Error('Incomplete round')
   if (round.bonus) result.score = Math.min(100, result.score + round.bonus)
-  return result
+  return { result, normalized }
 }
 
-export function scoreGame(prompts, pack = 'classic', difficulty = 'classic') {
+export function scoreRound(index, text, pack = 'classic', difficulty = 'classic') {
+  return grade(withDifficulty(packRounds(pack)[index], difficulty), text).result
+}
+
+export function scoreGame(prompts, pack = 'classic', difficulty = 'classic', { includeNormalized = false } = {}) {
   const rounds = packRounds(pack)
   if (!Array.isArray(prompts) || prompts.length !== rounds.length) throw new Error('Incomplete game')
-  const results = rounds.map((_, i) => scoreRound(i, prompts[i], pack, difficulty))
+  const grades = rounds.map((round, i) => grade(withDifficulty(round, difficulty), prompts[i]))
+  const results = grades.map(g => g.result)
   const average = key => Math.round(results.reduce((sum, r) => sum + r[key], 0) / results.length)
   return {
     score: average('score'), relevance: average('relevance'),
-    clarity: average('clarity'), chaos: average('chaos'), results
+    clarity: average('clarity'), chaos: average('chaos'), results,
+    ...(includeNormalized && { normalized: grades.map(g => g.normalized) })
   }
 }
