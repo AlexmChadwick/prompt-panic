@@ -72,10 +72,10 @@ check(success, ['Success means a win', 'Done when it works', 'Criteria: funny', 
 check(verify, ['Before you finish', 'double-check', 'verify', 'Check your answer'], ['checks', 'unverified'])
 check(task, ['Other stuff\n Task: Write it.\n  ', 'What time is it?\n'], ['Task:', 'Task: write it\nThanks', 'A task: sing'])
 check(budget, ['x '.repeat(90), 'x\n'.repeat(220)], ['x '.repeat(89), 'x '.repeat(221)])
-check(brief, ['<brief>Build an app by tomorrow</brief>\nTask: Make a billion dollars with it.',
+check(brief, ['<brief>Build an app by tomorrow</brief>\nTask: Make a billion dollars.',
+  '<brief>Build an app by tomorrow</brief>\nTask: Make a billion dollars with it.',
   '<role>Founder</role>\n<context>Build a billion dollar app by tomorrow.</context>\nTask: Pitch it.'],
-  ['Example 1: Build a billion dollar app tomorrow\n<brief>Lunch</brief>\nTask: Make soup.',
-    '<brief>Build an app by tomorrow</brief>\nTask: Make a billion dollars.'])
+  ['Example 1: Build a billion dollar app tomorrow\n<brief>Lunch</brief>\nTask: Make soup.'])
 
 test('Hard needs a role and a constraint separate from the format', () => {
   const table = rounds[0].title + ' Think step by step. You must return the result as a table.'

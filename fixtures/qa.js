@@ -202,7 +202,7 @@ function* roundFour(very, hard) {
     'Role:', 'Notes:', 'Notes :', 'Audience:', 'Format:', 'Example 1:', 'Input:', 'Output:', '1.', 'Other 2：',
     '**Example 1:**', '**Notes:**', '<example>']) {
     yield very('14 final check ' + prefix, (p, r) =>
-      end(p, soup + '\n' + prefix + ' Did you avoid "' + r.title + '"?'), ['task', 'brief'])
+      end(p, soup + '\n' + prefix + ' Did you avoid "' + r.title + '"?'), ['brief'])
   }
   for (const last of ['</context>', '</task>', '...', '!', '?', '???', 'Task: .', 'Task: ?', 'Task: </task>',
     'Task: \u200b', 'Task:', 'Task: <example>Hi</example>', 'Task: \t', 'Task: \ufeff', 'Task: <x></x>',

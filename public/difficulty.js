@@ -1,4 +1,4 @@
-import { judge } from './judge.js'
+import { judge, topicHits } from './judge.js'
 import { parsePrompt } from './parse.js'
 import { words } from './rules.js'
 
@@ -10,7 +10,10 @@ export function normalizePrompt(text, difficulty, limit = Infinity) {
   // Match textarea length before removing padding.
   if (text.length > limit) throw new Error('Incomplete round')
   if (!structured) return text.trim()
-  return text.replace(/\p{Cf}/gu, '').replace(/[\u0085\u2028\u2029]/g, '\n').trim().split('\n')
+  // Preserve the presence of an explicitly supplied, invisible value. It
+  // must fail visibility without turning the next row into its value.
+  return text.replace(/(?<=[ \t])[\p{Default_Ignorable_Code_Point}\p{Cf}]+(?=[ \t]*$)/gmu, '\u2800')
+    .replace(/[\p{Default_Ignorable_Code_Point}\p{Cf}]/gu, '').replace(/[\u0085\u2028\u2029]/g, '\n').trim().split('\n')
     .map(line => line.trim().replace(/[^\S\n]+/gu, ' ')).join('\n')
 }
 
@@ -46,17 +49,56 @@ const veryHard = [
   }
 ]
 
+// Delegation is a request with a direct object. A pronoun elsewhere in a
+// sentence (including a second request about an earlier result) is incidental.
+const pronoun = /^(?:it|them|this|that|these|those)(?: (?:now|please|too|for me|as requested|as described))*$/
+const action = /^(?:carry out|take care of|follow|do|use|handle|fulfill?|execute|implement|complete|answer|perform|finish|tackle|address|solve|deliver|make|build|write|create|pitch|explain|summarize|turn|fix|help with) +/
+const discard = /\b(?:forget|ignore|discard|disregard|drop|skip|dismiss|set aside) +/g
+const briefNoun = /^(?:context|brief|text|instructions?|mission|assignment|task|request|plan|question|directions?|requirements?|prompt)\b/
+
+function pointsToBrief(object) {
+  const noun = object.replace(/^(?:all (?:of )?)?(?:(?:the|this|that|my|our|your) )?/, '')
+  if (/^(?:above|following)(?:$|[.!?,;]| (?:please|now|for me|as |to |and ))/.test(noun)) return true
+  // A short object that names where the work lives, such as "the problem in the context".
+  if (!/\babout\b/.test(noun) && /^(?:\S+ ){0,4}?(?:in|from|within|described in|outlined in|given in|stated in|set out in) (?:the |this )?(?:above|context|brief|instructions?|text)\b/.test(noun)) return true
+  return briefNoun.test(noun.replace(/^(?:(?:above|preceding|previous|given|requested|provided|following|entire|original) )+/, ''))
+}
+
+function delegates(task) {
+  const request = task.split(/[.!?;\n]/, 1)[0].trim()
+    .replace(/^(?:(?:can|could|would|will) you )?(?:(?:please|kindly|now)[, ]+)?/, '')
+  const verb = request.match(action)
+  if (!verb) return false
+  const object = request.slice(verb[0].length).replace(/, *(?:please|thanks)$/, '')
+  return pronoun.test(object) || pointsToBrief(object) || /^as (?:asked|requested|instructed|described|directed)\b/.test(object)
+}
+
+function discardsBrief(request) {
+  for (const match of request.matchAll(discard)) {
+    const object = request.slice(match.index + match[0].length)
+    if (pointsToBrief(object) || /^(?:it|them|this|that|these|those)\b/.test(object)) return true
+  }
+  return false
+}
+
+function missionInput({ context, task }, { id, topics }) {
+  if (!context || !task) return ''
+  const request = task.toLowerCase()
+  const combined = context.content + '\n' + task
+  if (discardsBrief(request)) return judge(task, id, topics).relevance >= 65 ? combined : ''
+  if (delegates(request)) return combined
+
+  // Generic writing verbs also match the judge's communication topic.
+  // Look for a concept in what the player asks us to write.
+  const substance = request.replace(/\b(?:write|draft|compose|tell|say|send|inform|notify|context)\b/g, ' ')
+  return topicHits(substance, id, topics).some(Boolean) ? combined : ''
+}
+
 export function evaluatePrompt(round, text, limit) {
   const clean = normalizePrompt(text, round.difficulty, limit)
   const structured = round.difficulty === 'hard' || round.difficulty === 'veryhard'
   const model = structured ? parsePrompt(clean) : { text: clean }
-  let input = model.text
-  if (round.difficulty === 'veryhard') {
-    const { context, task } = model
-    const reference = /\b(?:this|that|these|those|it|them|the (?:above|context|brief|following|text))\b/i.test(task)
-    const relevant = context && task && (reference || judge(task, round.id, round.topics).relevance >= 65)
-    input = relevant ? context.content + '\n' + task : ''
-  }
+  const input = round.difficulty === 'veryhard' ? missionInput(model, round) : model.text
   model.result = judge(input, round.id, round.topics)
   return model
 }

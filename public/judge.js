@@ -70,15 +70,27 @@ const details = [
 const fraction = (n, max) => Math.min(1, n / max)
 const count = (patterns, text) => patterns.filter(pattern => pattern.test(text)).length
 
+function normalize(prompt) {
+  return prompt.trim().normalize('NFKD').replace(/\p{M}/gu, '').replace(/[’‘]/g, "'").replace(/[-\u2013\u2014_]/g, ' ')
+}
+
+function matches(text, taskId, concepts) {
+  const topic = concepts ?? (Object.hasOwn(topics, taskId) ? topics[taskId] : [])
+  return topic.map(pattern => Number(pattern.test(text)))
+}
+
+export function topicHits(prompt, taskId, concepts) {
+  return matches(normalize(prompt).toLowerCase(), taskId, concepts)
+}
+
 // Exported for the training script. Keep preprocessing identical at train and play time.
 export function features(prompt, taskId, concepts) {
-  const topic = concepts ?? (Object.hasOwn(topics, taskId) ? topics[taskId] : [])
-  const raw = prompt.trim().normalize('NFKD').replace(/\p{M}/gu, '').replace(/[’‘]/g, "'").replace(/[-–—_]/g, ' ')
+  const raw = normalize(prompt)
   const text = raw.toLowerCase()
   const words = text.match(/[a-z]+(?:'[a-z]+)?/g) || []
   const n = Math.max(words.length, 1)
   const unique = new Set(words).size
-  const hits = topic.map(pattern => Number(pattern.test(text)))
+  const hits = matches(text, taskId, concepts)
   const match = hits.length === 2 ? hits[0] * .5 + hits[1] * .5
     : hits.length ? hits[0] * .4 + hits[1] * .4 + hits[2] * .2 : 0
   const weird = words.filter(w => /(.)\1{4}|[^aeiouy]{6}|^[^aeiouy]{4,}$|[aeiou]{5}/.test(w) || w.length > 20).length

@@ -1,255 +1,498 @@
 import { words } from './rules.js'
 
-const reasoning = /\b(?:step[ -]by[ -]step|think through|reason|show your reasoning)\b/i
-const success = /\b(?:success means\b|done when\b|criteria *:|a good answer\b)/i
-const verify = /\b(?:before you finish|double[ -]check|verify|check your answer|self[ -]check)\b/i
-const readers = /\bfor (?:an?|my) (?:\w+ ){0,4}(?:readers?|audience)\b(?! of\b)/i
-const request = /^(?:please|kindly|(?:can|could|would) you|write|return|reply|respond|provide|explain|summarize|give me|you must|do not|make|keep)\b/i
-const reserved = /^(?:role|audience|rules?|constraints?|format|schema|json|reasoning|success|criteria|verify|verification|notes?|task|request|input|output|examples?\d*)$/i
-const heading = /^([\p{L}\p{N} -]+):/u
-const numbered = /^(\d+)[.)](?: |$)/
-const demonstration = /^ *ex(?:ample|\.)? +(\d+)\b(?: *[:.)-])?/i
-const field = /^ *(input|output) *:/i
 const { count } = words(220)
+const reasoning = /\b(?:step[ -]by[ -]step|think through|reason|show your reasoning)\b/i
+const criterion = /\b(?:success means\b|done when\b|criteria *:|a good answer\b) *:? */i
+const verify = /\b(?:before you finish|double[ \u2010-]?check|verify|check your answer|self[ \u2010-]?check|make sure)\b/i
+const readers = /\bfor (?:an?|my) (?:\w+ ){0,4}(?:readers?|audience)\b(?! of\b)/i
+const imperatives = new Set([
+  'use', 'avoid', 'answer', 'limit', 'be', 'tell', 'write', 'return', 'reply', 'respond', 'provide',
+  'explain', 'summarize', 'give', 'make', 'keep', 'think', 'include', 'create', 'build', 'get', 'convince',
+  'describe', 'list', 'show', 'follow', 'set', 'stay', 'help', 'act', 'choose', 'stick', 'select', 'format',
+  'prefer', 'speak', 'say', 'present', 'adopt', 'maintain', 'add', 'omit', 'exclude', 'restrict', 'focus',
+  'start', 'end', 'begin', 'finish', 'complete', 'do', 'draft', 'compose', 'ask', 'output', 'count',
+  'generate', 'translate', 'solve', 'consider', 'read', 'apply', 'address', 'outline', 'send', 'design'
+])
+function isDirective(text) {
+  const verb = text.match(/^[a-z]+/i)?.[0].toLowerCase()
+  return imperatives.has(verb) || /^(?:just|please|kindly|(?:can|could|would|will) you|you (?:must|should|are)|never|must)\b/i.test(text)
+}
+const selfCheck = /^(?:before you finish|double[ \u2010-]?check|self[ \u2010-]?check|verify|check|make sure|ensure|confirm|review|validate|did you|have you|are you sure|think step|reason step|success means|done when)\b/i
+const polite = /^(?:(?:can|could|would|will) you +)?(?:(?:please|kindly)[, ]+)?/i
+const inlineTag = /^(?:i|b|strong|em|span|u|code)$/i
+const reserved = /^(?:role|audience|rules?|constraints?|format|schema|json|reasoning|success|criteria|verify|verification|notes?|task|request|input|output|checks?|system|instructions?|samples?|demos?|examples?\d*)(?:[._:-].*)?$/i
+const demo = /^ex(?:ample|\.)? *#? *(\d+)\b(?: *[:.)-])? */i
+const field = /^(input|output) *: */i
+const heading = /^([\p{L}][\p{L}\p{M}\p{N} _-]*) *: */u
+const contextName = /^(?:context|background|brief|situation|scenario|mission)$/i
+const ruleSection = /^(?:rules?|constraints?)$/
+const xmlSections = new Set('role audience rule rules constraint constraints format schema reasoning success criteria verify verification task'.split(' '))
+const schemaLead = /^(?:(?:return|use|respond with|output) +(?:(?:the following|this|the|an?) +)?json(?: (?:schema|object|format))?(?: like this)?|json(?: schema| object)?|schema|format|the json should look like) *:?$/i
 
-// Fold lookalikes only for syntax comparisons. Keep the player's words for the judge.
 const latin = { а:'a', α:'a', в:'b', β:'b', с:'c', е:'e', ε:'e', н:'h', η:'h', і:'i', ι:'i',
   ј:'j', к:'k', κ:'k', м:'m', μ:'m', ν:'v', о:'o', ο:'o', р:'p', ρ:'p', ѕ:'s', т:'t', τ:'t',
-  у:'y', υ:'y', х:'x', χ:'x', ζ:'z' }
-function headingText(line) {
-  return line.normalize('NFKC').replace(/\p{Cf}/gu, '').replaceAll('**', '  ').replaceAll('Ν', 'N').toLowerCase()
-    .replace(/[\p{Script=Cyrillic}\p{Script=Greek}]/gu, c => latin[c] ?? c)
+  у:'y', υ:'y', х:'x', χ:'x', ζ:'z', Ν:'N' }
+function fold(text) {
+  return text.replace(/[\p{Script=Cyrillic}\p{Script=Greek}]/gu, c => latin[c] ?? latin[c.toLowerCase()] ?? c)
 }
 
-function plainText(value) {
-  return value.replace(/<example\b[^>]*>[\s\S]*?<\/example>/gi, ' ')
-    .replace(/<\/?[a-z][^>]*>|\p{Cf}|```(?:json\b)?|"""|'''/giu, '').trim()
+function visible(text) {
+  return /[\p{L}\p{N}]/u.test(text.replace(/<\/?[a-z][^>]*>|[\p{Default_Ignorable_Code_Point}\p{Cf}\p{C}\p{Z}\p{P}\u2800]/giu, ''))
 }
 
-function isVisible(value) {
-  return /[\p{L}\p{N}]/u.test(plainText(value))
-}
-
-function hasRole(text) {
-  if (/\b(?:you are|act as)\s+\p{L}/iu.test(text)) return true
-  const clauses = text.matchAll(/(?:^|[.!?\n]) *(?:role *: *)?as an?\s+(\p{L}[^:,.!?\n]*)/giu)
-  for (const clause of clauses) {
-    let phrase = clause[1].trim()
-    const end = clause.index + clause[0].length
-    // Resolve one wrapped noun before classifying a modifier such as JSON.
-    if (text[end] === '\n' && /\b(?:bullet(?:ed)?|numbered|ordered|unordered|json|markdown|xml|csv|column)$/i.test(phrase)) {
-      phrase += ' ' + text.slice(end + 1).split(/[:,!.?\n]/, 1)[0]
-    }
-    const noun = phrase.trim().replace(/(?: +(?:please|kindly|thanks))+$/i, '').split(/[ -]/).at(-1)
-    if (!/^(?:list|table|json|xml|csv|markdown|paragraph|sentence|bullet|format|object|items?)$/i.test(noun)) return true
+// Locate complete outer objects without treating braces inside strings as syntax.
+function objectEnd(text, start) {
+  let depth = 0
+  let quoted = false
+  for (let i = start; i < text.length; i++) {
+    const c = text[i]
+    if (quoted && c === '\\') i++
+    else if (c === '"') quoted = !quoted
+    else if (!quoted && c === '{') depth++
+    else if (!quoted && c === '}' && --depth === 0) return i + 1
   }
-  return false
+  return -1
 }
 
 function hasObject(text) {
-  let depth = 0
-  let start = 0
-  let quoted = false
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i]
-    if (!depth) {
-      if (c === '{') {
-        start = i
-        depth = 1
+  try {
+    const value = JSON.parse(text)
+    return value !== null && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length >= 2
+  } catch {
+    return false
+  }
+}
+
+// Block references survive normalization and slicing, including an inline field split.
+const reference = /\ufffc(\d+)\ufffc/g
+function expand(row, value, render = block => block.content) {
+  return value.replace(reference, (_, index) => render(row.blocks[index]))
+}
+
+function rows(text, inContext = false) {
+  const result = []
+  const tokens = /<([\p{L}][\p{L}\d_:.-]*)(?: [^>\n]*)?>([\s\S]*?)<\/\1>|(```|"""|''')([\s\S]*?)\3|\{|\n|$/giu
+  let cursor = 0
+  let line = ''
+  let blocks = []
+  let previous
+  let unfinished = false
+  text = text.replace(/\r\n?|[\u0085\u2028\u2029]/g, '\n').replaceAll('\ufffc', '')
+  for (let token; (token = tokens.exec(text));) {
+    const [raw, tag, body, quote, quoted] = token
+    line += text.slice(cursor, token.index)
+    cursor = tokens.lastIndex
+    const json = raw === '{'
+    if (json) {
+      const end = unfinished ? -1 : objectEnd(text, token.index)
+      if (end < 0) {
+        unfinished = true
+        line += raw
+        continue
       }
-    } else if (quoted && c === '\\') i++
-    else if (c === '"') quoted = !quoted
-    else if (!quoted && c === '{') depth++
-    else if (!quoted && c === '}' && --depth === 0) {
-      try {
-        if (Object.keys(JSON.parse(text.slice(start, i + 1))).length >= 2) return true
-      } catch {}
+      cursor = tokens.lastIndex = end
     }
+    if (tag || quote || json) {
+      let content = json ? text.slice(token.index, cursor) : body ?? quoted
+      if (quote === '```') content = content.replace(/^[^\n]*\n/, '')
+      line += '\ufffc' + blocks.length + '\ufffc'
+      blocks.push({ tag: tag && fold(tag.normalize('NFKC')).toLowerCase(), json,
+        content: content.trim(), multiline: raw.includes('\n') || content.includes('\n') })
+      continue
+    }
+    const clean = line.normalize('NFKC').replace(/[\p{Default_Ignorable_Code_Point}\p{Cf}]/gu, '')
+      .replace(/\*\*|__/g, '').trim().replace(/\s+/gu, ' ')
+    const row = classify(clean, blocks, previous, inContext)
+    result.push(row)
+    if (row.kind !== 'blank') previous = row
+    if (!raw) break
+    line = ''
+    blocks = []
+  }
+  return result
+}
+
+const roleStart = /^(?:(?:please|kindly) +)?(?:as an?|you are|act as)\b/i
+const roleFragment = /^(?:a|an|as|are|bullet(?:ed)?|numbered|ordered|unordered|json|markdown|xml|csv|table|list|column|point)$/i
+function wrapsRole(text) {
+  return roleStart.test(text) && !/[:;,.!?]/.test(text) && roleFragment.test(text.split(/[ -]/).at(-1))
+}
+
+function classify(line, blocks, previous, inContext) {
+  const marker = line.match(/^(?:(?:[-*+•]|(\d+)[.)]|(#{1,6}))(?: +|$))+/)
+  const text = line.slice(marker?.[0].length ?? 0)
+  const syntax = fold(text)
+  const row = { text, syntax, blocks, value: text, literal: line }
+  if (!line || /^\u2800+$/.test(line)) return { ...row, kind: 'blank' }
+
+  const label = syntax.match(demo)
+  const start = label?.[0].length ?? 0
+  const key = syntax.slice(start).match(field)
+  if (label || key) {
+    const value = text.slice(start + (key?.[0].length ?? 0))
+    return { ...row, kind: label ? 'example' : 'field', label: label?.[1], field: key?.[1].toLowerCase(), value }
+  }
+  const title = syntax.match(heading) ?? syntax.match(/^\[([^\]]+)\] */)
+  const name = title?.[1].trim().toLowerCase()
+  const value = text.slice(title?.[0].length ?? 0)
+  const intro = syntax.split('\ufffc', 1)[0].trim()
+  // Preserve prose inside a brief and numbered rules like "1. Brief the team."
+  const lead = inContext || marker?.[1] ? intro : intro.split(' ', 1)[0]
+  if (!title && contextName.test(lead)) {
+    return { ...row, kind: 'heading', section: lead.toLowerCase(), value: text.slice(lead.length).trim() }
+  }
+  if (schemaLead.test(intro) && (title || blocks.length || / json/i.test(syntax))) {
+    return { ...row, kind: 'heading', section: name === 'format' ? name : 'schema',
+      value: title ? value : text.slice(intro.length).trim() }
+  }
+  const role = roleStart.test(syntax) || previous?.wrapRole && !reserved.test(name)
+  if (title && !role) return { ...row, kind: 'heading', section: name, value,
+    wrapRole: name === 'role' && wrapsRole(value) }
+  if (marker?.[2] && !role) return { ...row, kind: 'heading', section: syntax.toLowerCase(), value: '' }
+  if (marker?.[1] && !role) return { ...row, kind: 'rule', number: Number(marker[1]) }
+  if (text === '\ufffc0\ufffc') return { ...row, kind: 'block', block: blocks[0] }
+  if (/^(?:success means|done when|a good answer)$/i.test(syntax)) return { ...row, kind: 'heading', section: 'success', value: '' }
+  const question = syntax.includes('?') && !syntax.startsWith('<')
+  const check = selfCheck.test(syntax.replace(polite, ''))
+  const kind = check ? 'check' : question || isDirective(syntax) ? 'directive' : 'plain'
+  return { ...row, kind, question, wrapRole: wrapsRole(syntax) }
+}
+
+function answered(row) {
+  return row.kind === 'directive' && row.question && !isDirective(row.syntax) && /\? +\S/.test(row.value)
+}
+
+// Find dedicated outputs first. A new pair starts a different example.
+function pairFields(list) {
+  let output
+  let input = false
+  for (let i = list.length - 1; i >= 0; i--) {
+    const row = list[i]
+    if (row.field === 'output') {
+      output = i
+      input = false
+    }
+    if (row.field === 'input') {
+      row.output = output
+      input = true
+    }
+    if (row.kind === 'example' && input) output = undefined
+  }
+}
+
+function addField(sample, row) {
+  const { field, value } = row
+  const content = text => visible(expand(row, text))
+  sample.field = field
+  const split = field === 'input' && row.output == null && fold(value).match(/(?:^|\s)output *: */i)
+  if (split) {
+    sample.input = content(value.slice(0, split.index))
+    sample.field = 'output'
+    sample.output = content(value.slice(split.index + split[0].length))
+  } else {
+    sample[field] = content(value)
+  }
+  sample.pending = !sample[sample.field] || value.endsWith(':')
+}
+
+function complete(sample) {
+  return sample.field ? sample.input && sample.output : sample.body
+}
+
+function examples(list, inContext = false) {
+  pairFields(list)
+  const samples = []
+  let sample
+  let blank = false
+  for (let i = 0; i < list.length; i++) {
+    const row = list[i]
+    const { kind, field, value } = row
+    if (kind === 'blank') {
+      blank = true
+      continue
+    }
+    const gap = blank
+    blank = false
+    // Until the paired output even apparent headings and requests are input.
+    if (!inContext && sample?.field === 'input' && sample.until == null &&
+        (kind === 'example' || kind === 'rule' || kind === 'block' && sample.block)) sample = null
+    if (sample?.field === 'input' && (sample.until == null || i < sample.until)) {
+      sample.block ||= row.block
+      sample.input ||= visible(expand(row, row.literal))
+      row.sample = sample
+      continue
+    }
+    if (kind === 'example' || field) {
+      if (kind === 'example' || !sample || sample.standalone) {
+        sample = { label: row.label }
+        samples.push(sample)
+      }
+      row.sample = sample
+      if (field) {
+        addField(sample, row)
+        sample.until = row.output
+      } else {
+        sample.body = visible(expand(row, value))
+        // A complete one-line question and answer needs no following fields.
+        sample.standalone = sample.body && /\? +\S.+[.!?]$/.test(value)
+        sample.pending = !value || value.endsWith(':')
+      }
+      continue
+    }
+    if (!sample) continue
+    // A directive cannot supply a missing example body. Explicit fields
+    // may contain imperative text, but a heading cannot fill an empty field.
+    if (sample.pending && kind !== 'check' && (kind !== 'heading' || sample.field)) {
+      row.sample = sample
+      if (sample.field && kind !== 'heading') sample.output ||= visible(expand(row, row.literal))
+      // An answered question ("Deadline looming? Set a timer.") is demonstration prose.
+      else if (inContext || kind === 'plain' || kind === 'block' || answered(row)) sample.body ||= visible(expand(row, value))
+      sample.pending = value.endsWith(':')
+      continue
+    }
+    // Prose in an output paragraph is still demonstration, even if imperative.
+    const rules = row.number === 1 && list[i + 1]?.number === 2 && list[i + 2]?.number === 3
+    if (!inContext && !gap && sample.field === 'output' && !rules &&
+        (kind === 'plain' || kind === 'rule' || kind === 'directive' && !row.question)) {
+      row.sample = sample
+      continue
+    }
+    sample = null
+  }
+  return samples
+}
+
+function xmlExample(block) {
+  const list = rows(block.content)
+  const fields = examples(list)
+  return fields.length ? fields.some(complete) : visible(block.content)
+}
+
+// A label owns one text value or block. Structural rows always start fresh.
+function ownValues(list) {
+  let pending
+  for (const row of list) {
+    if (row.kind === 'blank') continue
+    if (pending && !row.sample && ['plain', 'directive', 'check', 'block'].includes(row.kind)) {
+      pending.next = row
+      row.owner = true
+    }
+    pending = null
+    if (row.sample || row.owner) continue
+    if (row.kind === 'heading' && (!row.value || row.value.endsWith(':') ||
+        row.section === 'format' && schemaLead.test(row.value))) pending = row
+    if (row.kind === 'rule' && /^(?:use|include|return|provide)$/i.test(row.syntax)) pending = row
+  }
+}
+
+function sections(text, inContext = false) {
+  const list = rows(text, inContext)
+  const samples = examples(list, inContext)
+  ownValues(list)
+  return { list, samples }
+}
+
+function contextValue(row) {
+  return expand(row, row.value, block => reserved.test(block.tag) ? '' : block.content)
+}
+
+function contextText(content) {
+  const { list } = sections(content, true)
+  const parts = []
+  for (const row of list) {
+    if (row.sample || row.owner) continue
+    if (row.kind === 'heading') {
+      if (contextName.test(row.section)) parts.push(contextValue(row.next ?? row))
+    } else if (['plain', 'directive', 'block'].includes(row.kind)) {
+      parts.push(contextValue(row))
+    }
+  }
+  return parts.join('\n').trim()
+}
+
+const formats = new Set('list table json xml csv markdown paragraph sentence bullet format object item schema array column row point file document chart outline code block section heading headline'.split(' '))
+const modifier = /^(?:with|of|only|in|for|containing|using|and|if|please|kindly|thanks|without|that|which|to|as|from|at|by)$/i
+function hasRole(text) {
+  const roles = /(?:\b(?:you are|act as)\s+(?:an?\s+)?|(?:^|[.!?\n]) *(?:please +)?as an?\s+)(\p{L}[^:;,.!?]*)/giu
+  for (const match of text.matchAll(roles)) {
+    let noun
+    for (const word of match[1].toLowerCase().split(/[\s-]+/)) {
+      if (modifier.test(word)) break
+      if (word) noun = word
+    }
+    if (noun && !formats.has(noun.replace(/s$/, ''))) return true
   }
   return false
 }
 
-// Paired blocks are opaque to line grammar, including any internal line breaks.
-function* lines(text) {
-  const tokens = /<([a-z][\w:.-]*)(?: [^>\n]*)?>([\s\S]*?)<\/\1>|(```|"""|''')([\s\S]*?)\3|\n|$/gi
+// Quotes protect sentence breaks and conjunctions inside the quoted material.
+function requestText(row) {
+  const source = row.next ?? row
+  const text = expand(source, source.value, block => {
+    if (block.multiline || block.tag === 'example') return '\ufffc'
+    if (source.value === '\ufffc0\ufffc' || inlineTag.test(block.tag)) return block.content
+    return '\ufffc'
+  })
+  const syntax = fold(text).replace(/"[^"]*"|“[^”]*”|‘[^’]*’|(?<!\w)'[^']*'/g, s => 'x'.repeat(s.length))
+  const tail = syntax.search(/\ufffc|#{1,6} |\b(?:notes?|role|audience|format|verify|reasoning|success|task|input|output|ex(?:ample|\.)? *#? *\d+) *:|\b\d+[.)] +|\bsuccess means\b/i)
+  const end = tail < 0 ? syntax.length : tail
+  const parts = []
+  let prefix = ''
   let start = 0
-  let cursor = 0
-  let outside = ''
-  let blocks = []
-  for (const token of text.matchAll(tokens)) {
-    const [raw, tag, body, quote, quoted] = token
-    outside += text.slice(cursor, token.index)
-    cursor = token.index + raw.length
-    if (tag || quote) {
-      const content = quote === '```' ? quoted.replace(/^json *\n/i, '') : body ?? quoted
-      blocks.push({ tag: tag?.toLowerCase(), content: content.trim(), start: token.index - start })
-      // Preserve offsets so an inline Output label can split the original values.
-      outside += ' '.repeat(raw.length)
-      continue
-    }
-    const line = text.slice(start, token.index)
-    const final = !raw && !line.includes('\n')
-    const alone = blocks.length === 1 && !outside.trim() ? blocks[0] : null
-    yield { line, outside, syntax: headingText(outside), blocks, alone, final }
-    start = cursor
-    outside = ''
-    blocks = []
-  }
-}
-
-function addValue(example, row, start = 0) {
-  const label = row.syntax.slice(start).match(field)
-  if (label) {
-    example.key = label[1]
-    start += label[0].length
-  }
-  const split = example.key === 'input' && row.outside.slice(start).match(/\boutput *:/i)
-  if (split) {
-    example.input ||= isVisible(row.line.slice(start, start + split.index))
-    example.key = 'output'
-    start += split.index + split[0].length
-  }
-  const value = row.line.slice(start).trim()
-  example[example.key ?? 'body'] ||= isVisible(value)
-  example.pending = example.key === 'input' || (example.key === 'output' && (!value || value.endsWith(':')))
-}
-
-function complete(example) {
-  const { input, output, body } = example
-  return input === undefined && output === undefined ? body : (input ?? true) && (output ?? true)
-}
-
-// Assign each line and its blocks to a section before choosing any scored fields.
-function* sections(text, inContext = false) {
-  let example
-  let blank = false
-  let schema = false
-  for (const row of lines(text)) {
-    const { line, outside, syntax, alone } = row
-    const afterBlank = blank
-    blank = !line.trim()
-    if (blank) {
-      yield example?.pending ? { ...row, example } : row
-      continue
-    }
-
-    const think = reasoning.test(syntax)
-    const criterion = syntax.match(success)
-    const check = verify.test(syntax)
-    const demo = !example?.pending && syntax.match(demonstration)
-    if (demo) example = { label: demo[1] }
-    // Input owns continuations through Output. A reasoning or self-check line
-    // cannot supply an empty output, but a genuine field may contain a request.
-    const pending = example?.pending && (example.key === 'input' || !(think || criterion || check))
-    if (demo || field.test(syntax) || pending) {
-      example ??= {}
-      addValue(example, row, demo ? demo[0].length : 0)
-      schema = false
-      yield { ...row, example }
-      continue
-    }
-
-    const title = syntax.match(heading)
-    const section = title?.[1].trim()
-    const item = syntax.match(numbered)
-    const directive = title || item || think || criterion || check
-    const question = !directive && outside.endsWith('?') && !outside.startsWith('<')
-    const independent = alone && (alone.tag || afterBlank)
-    // Context prose resumes after a labelled value or a completed field pair.
-    const boundary = inContext ? example?.body : directive || question || request.test(outside) || independent
-    if (boundary || example?.key === 'output') example = null
-    if (example) {
-      addValue(example, row)
-      yield { ...row, example }
-      continue
-    }
-
-    // An introduced schema owns its fence. Only independent blocks compete for context.
-    let owner = 'instruction'
-    if (alone) {
-      if (schema && !alone.tag) owner = 'schema'
-      else if (!reserved.test(alone.tag)) owner = 'context'
-    }
-    schema = !row.blocks.length && section !== 'notes' && /^(?:format|schema) *:[ .]*$|\bjson *:$/.test(syntax)
-    const start = (title ?? item)?.[0].length ?? 0
-    const value = line.slice(start).trim()
-    yield { ...row, owner, section, value, item, think, criterion, check, question, start }
-  }
-}
-
-// A new labelled section after a sentence is outside the task, even on the same line.
-function finalTask({ line, syntax, start, blocks }) {
-  let end = blocks.find(block => block.tag === 'example')?.start ?? line.length
-  for (const boundary of syntax.matchAll(/[.!?] /g)) {
-    const next = boundary.index + 2
-    if (next >= end) break
-    const rest = syntax.slice(next)
-    if (heading.test(rest) || demonstration.test(rest) || numbered.test(rest)) {
-      end = next
+  let checking = false
+  let omitted = false
+  const separators = /[.!?;]+ *|,? +(?:(?:and +)?then|and) +|, +|$/gi
+  for (const match of syntax.slice(0, end).matchAll(separators)) {
+    const join = match[0]
+    const sentence = /^[.!?;]/.test(join)
+    const stop = match.index + (sentence ? join.length : 0)
+    const clause = syntax.slice(start, match.index).trim().replace(/^[-*+(]+ */, '')
+    if (heading.test(clause) || demo.test(clause)) {
+      omitted = true
       break
     }
+    const check = selfCheck.test(clause.replace(polite, ''))
+    if (check || checking && !isDirective(clause)) {
+      checking = true
+      omitted = true
+      prefix = ' '
+    } else if (visible(text.slice(start, stop))) {
+      parts.push(prefix + text.slice(start, stop))
+      prefix = sentence ? '' : text.slice(stop, stop + join.length)
+      checking = false
+    }
+    if (sentence) checking = false
+    start = match.index + join.length
   }
-  const task = plainText(line.slice(start, end))
-  return isVisible(task) ? task : ''
+  const task = parts.join('').trim()
+  // An empty explicit task invalidates a previous one. A check is not a new task.
+  if (task) return task
+  if (omitted || tail === 0 && !syntax.startsWith('\ufffc')) return null
+  return ''
 }
 
-function contextText(content) {
-  const kept = []
-  for (const row of sections(content, true)) {
-    if (!row.example) kept.push(row.line)
+function formatValue(row) {
+  const value = expand(row, row.value)
+  if (row.blocks.some(block => !inlineTag.test(block.tag)) || value.includes('{')) return hasObject(value)
+  if (row.kind === 'directive') return value.toLowerCase().split(/\W+/).some(word => formats.has(word.replace(/s$/, '')))
+  return visible(value)
+}
+
+function readHeading(prompt, row, instructions) {
+  const { section } = row
+  const source = row.next ?? row
+  if (contextName.test(section)) {
+    const block = source.value === '\ufffc0\ufffc' ? source.blocks[0] : { content: contextValue(source) }
+    return readContext(prompt, block)
   }
-  return plainText(kept.join('\n'))
+  if (ruleSection.test(section) && row.block) {
+    const { list: rules } = sections(row.block.content)
+    prompt.rules ||= hasRules(rules)
+    for (const rule of rules) {
+      if (rule.sample || rule.owner || !['rule', 'plain', 'directive'].includes(rule.kind)) continue
+      instructions.push(rule.syntax.replace(reference, ' '))
+    }
+    return
+  }
+  const value = expand(source, source.value)
+  if (section === 'format' || ruleSection.test(section)) instructions.push(source.value.replace(reference, ' '))
+  if (section === 'schema') instructions.push(row.syntax.split(':', 1)[0])
+  if (section === 'task') prompt.task = requestText(row) ?? prompt.task
+  if (section === 'audience') prompt.audience ||= visible(value)
+  if (section === 'format') prompt.format ||= formatValue(source)
+  if (section === 'schema') prompt.format ||= hasObject(value)
+  if (section === 'reasoning') prompt.reasoning ||= reasoning.test(value)
+  if (/^(?:success|success means|criteria|done when)$/.test(section)) prompt.success ||= visible(value)
+  if (verify.test(section)) prompt.verify = true
+}
+
+function readContext(prompt, block) {
+  const { tag } = block
+  if (block.json || reserved.test(tag)) return
+  if (prompt.context && (tag !== 'context' || prompt.context.tag === tag)) return
+  const content = contextText(block.content)
+  if (visible(content)) prompt.context = { tag, content }
+}
+
+function hasRules(list) {
+  let sequence = 0
+  for (const row of list) {
+    const number = row.kind === 'rule' && !row.owner && !row.sample && visible(expand(row, row.value)) ? row.number : 0
+    sequence = number === 1 || number === sequence + 1 ? number : 0
+    if (sequence === 3) return true
+  }
+  return false
+}
+
+// Interpret standalone XML sections only after resolving examples and ownership.
+function xmlSection(row) {
+  const section = row.block?.tag
+  if (!xmlSections.has(section)) return row
+  return { ...row, kind: 'heading', section, value: row.block.content, blocks: [] }
+}
+
+function readInstruction(prompt, row, outside) {
+  if (row.question) prompt.task = requestText(row) ?? prompt.task
+  else if (['plain', 'directive'].includes(row.kind) && !/^<[a-z]/i.test(outside)) prompt.task = ''
+  const audience = outside.match(/\b(?:my readers are|for an? audience of) +(.+)/i)
+  prompt.audience ||= readers.test(outside) || !!audience && visible(audience[1])
+  prompt.reasoning ||= reasoning.test(outside)
+  const line = row.kind === 'heading' ? outside : row.syntax
+  const success = line.match(criterion)
+  prompt.success ||= !!success && visible(expand(row, line.slice(success.index + success[0].length)))
+  prompt.verify ||= verify.test(outside)
 }
 
 export function parsePrompt(text) {
   const prompt = {
-    text, words: count(text), context: null, task: '', rules: false,
+    text, words: count(text.replaceAll('\u2800', '')), context: null, task: '', rules: false,
     audience: false, format: false, reasoning: false, success: false, verify: false
   }
+  const { list, samples } = sections(text)
+
   const instructions = []
-  const examples = new Set()
-  let xmlExamples = 0
-  let sequence = 0
+  const roles = []
+  let wrapRole = false
+  let xml = 0
+  prompt.rules = hasRules(list)
+  for (const entry of list) {
+    if (entry.kind === 'blank' || entry.owner || entry.sample) continue
+    const row = xmlSection(entry)
+    const { kind, section, syntax, blocks, block, next } = row
+    const continuation = wrapRole && (kind === 'plain' || /^list\b/i.test(syntax))
+    wrapRole = (next ?? row).wrapRole
 
-  for (const row of sections(text)) {
-    const { line, outside, blocks, alone, owner, example, section, item, value, think, criterion, check } = row
-    const number = item && isVisible(value) ? Number(item[1]) : 0
-    sequence = number === 1 || number === sequence + 1 ? number : 0
-    if (sequence === 3) prompt.rules = true
-    if (example) {
-      examples.add(example)
-      continue
+    let outside = syntax.replace(reference, ' ').trim()
+    if (kind === 'heading') {
+      readHeading(prompt, row, instructions)
+      if (section !== 'role') continue
+      // A role can introduce a paragraph of separate instructions on its line.
+      const [role, ...rest] = row.value.replace(reference, ' ').split(/(?<=[.!?]) +/)
+      const job = next ? expand(next, next.value) : role
+      const occupation = !next?.blocks.length && !roleStart.test(job) && !isDirective(job)
+      roles.push(occupation ? 'You are ' + job : job)
+      if (!rest.length) continue
+      outside = rest.join(' ')
+    } else {
+      for (const item of blocks) {
+        if (item.json) prompt.format ||= hasObject(item.content)
+        if (item.tag === 'example' && xmlExample(item)) xml++
+      }
+      if (kind === 'block') {
+        if (!visible(block.content)) prompt.task = ''
+        readContext(prompt, block)
+        continue
+      }
     }
-    if (!line || section === 'notes') continue
-
-    if (owner === 'context') {
-      const { tag } = alone
-      const content = contextText(alone.content)
-      const preferred = tag === 'context' && prompt.context?.tag !== 'context'
-      if (isVisible(content) && (!prompt.context || preferred)) prompt.context = { tag, content }
-    } else if (owner === 'schema') {
-      prompt.format ||= hasObject(alone.content)
-    }
-    for (const block of blocks) {
-      if (block.tag !== 'example') continue
-      const sample = {}
-      for (const row of lines(block.content)) addValue(sample, row)
-      if (complete(sample)) xmlExamples++
-    }
-    if (row.final && (section === 'task' || row.question)) prompt.task = finalTask(row)
-    instructions.push(outside.trim())
-    prompt.format ||= section === 'format' && !value.startsWith('{') && isVisible(value)
-    const audience = outside.match(/\b(?:my readers are|for an? audience of) +(.+)/i)
-    prompt.audience ||= (section === 'audience' && isVisible(value)) || readers.test(outside) || !!audience && isVisible(audience[1])
-    prompt.reasoning ||= think
-    prompt.success ||= !!criterion && isVisible(line.slice(criterion.index + criterion[0].length))
-    prompt.verify ||= check
+    readInstruction(prompt, row, outside)
+    instructions.push(outside)
+    if (continuation) roles[roles.length - 1] += ' ' + outside
+    else roles.push(outside)
   }
 
   prompt.instructions = instructions.join('\n')
-  prompt.role = hasRole(headingText(prompt.instructions))
-  prompt.format ||= hasObject(prompt.instructions)
-  const labels = new Set([...examples].filter(complete).map(e => e.label))
-  prompt.examples = xmlExamples >= 2 || (labels.has('1') && labels.has('2'))
+  prompt.role = roles.some(hasRole)
+  const labels = new Set(samples.filter(complete).map(e => e.label))
+  prompt.examples = xml >= 2 || (labels.has('1') && labels.has('2'))
   return prompt
 }
