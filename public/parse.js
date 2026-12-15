@@ -388,7 +388,8 @@ function hasRole(text) {
   return false
 }
 
-const requestLead = /^(?:(?:(?:please )?do the following|here is the task|your task|the task is) *: *|(?:your task is to|i need you to|make sure (?:you|to)|be sure to)\b *)/i
+const requestLead = /^(?:(?:(?:please )?do the following|here is the task|your task|the task is) *: *|(?:your task is to|i need you to|make sure (?:you|to)|ensure (?:that )?you|ensure to|be sure to)\b *)/i
+const colonLead = /^(?:(?:handle|do|take|complete|tackle) (?:this|the following) (?:request|task|job|assignment)|do this for me|here (?:is|are) (?:the|my|your) (?:job|task|request|assignment|mission)|(?:your|the|my) (?:job|task|request|assignment|mission)(?: is)?) *: +(?=\S)/i
 const transitions = /^(?:(?:also|then|and|finally|lastly|afterwards|after that|next|plus|additionally|please)\b[, ]*)+/i
 
 function isCheck(text) {
@@ -410,8 +411,11 @@ function requestText(row) {
   // Only the first clause may introduce a request with "make sure you/to".
   const intro = syntax.match(polite)[0]
   const lead = syntax.slice(intro.length).match(requestLead)
-  if (lead && (row.section === 'task' || intro)) {
-    const offset = intro.length + lead[0].length
+  // A closed list of colon lead-ins ("Here is the job: ...") hands over the request after it.
+  const generic = !lead && syntax.slice(intro.length).match(colonLead)
+  const handoff = lead?.[0] ?? (generic ? generic[0] : null)
+  if (handoff && (row.section === 'task' || intro || generic)) {
+    const offset = intro.length + handoff.length
     text = text.slice(offset)
     syntax = syntax.slice(offset)
   }

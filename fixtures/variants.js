@@ -432,7 +432,9 @@ function* roundSix() {
   yield* probes('3', 'N66 N68 N72 N74 N75 N76 N77 N78 N80 N81 C8', 100)
   yield* probes('13', 'N43 N44 N48 N49 N50 N51 N52 N54 N55 N56 N57 N58 N59 N60 N61 N62 C2 C3 C4 C5 C6 C7', [mission])
   yield* probes('13', 'N45 N46 N47 N53', 84)
-  yield* probes('14a', 'N86 N96 N97 N98 N110', noTask, 'veryhard', 'known-limit')
+  // Request lead-ins hand the mission to the task.
+  yield* probes('14a', 'N86 N96 N97 N98', 100)
+  yield* probes('14a', 'N110', noTask, 'veryhard', 'known-limit')
   yield* probes('14a', 'N24 N28 N32 N34 N39 N41 C26 C29 C30', [mission])
   yield* probes('14a', 'N23 N25 N26 N27 N29 N30 N31 N33 N35 N36 N37 N38 N40 N42 C25 C27 C28 C31', [mission])
   yield* probes('14a', 'N87 N88 N89 N90 N91 N92 N93 N94 N95 N99 N100 N101 N102 N103 N104 N105 N106 N107 N108 N109', 100)
