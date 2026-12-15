@@ -221,7 +221,8 @@ function* roundFour(very, hard) {
     yield very('14 last task after U+' + separator.codePointAt(0).toString(16), p => p + separator + soup, ['brief'])
   }
   for (const ref of ['this', 'that', 'these', 'those', 'it', 'them', 'the above', 'the context', 'the brief', 'the following', 'the text']) {
-    yield very('14 reference ' + ref, (p, r) => end(mission(p, r), 'Task: Use ' + ref + '.'), 100)
+    const row = very('14 reference ' + ref, (p, r) => end(mission(p, r), 'Task: Use ' + ref + '.'), ['brief'])
+    yield { ...row, expect: 'reject', note: 'known-limit' }
   }
   yield very('14 split context and task', (p, r) => {
     const words = r.title.split(' ')

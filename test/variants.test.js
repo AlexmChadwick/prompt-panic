@@ -22,7 +22,7 @@ function leaderboard(t, difficulty) {
     await new Promise(resolve => server.close(resolve))
     rmSync(dataDir, { recursive: true, force: true })
   })
-  const count = db.prepare('SELECT count(*) AS n FROM scores')
+  const saved = db.prepare('SELECT count(*) AS rows, max(score) AS score FROM scores')
   return async prompts => {
     db.exec('DELETE FROM scores')
     const body = JSON.stringify({ name: 'LocalQA', pack: 'classic', difficulty, prompts })
@@ -37,7 +37,7 @@ function leaderboard(t, difficulty) {
         end() { resolve(this.status) }
       })
     })
-    return { status, rows: count.get().n }
+    return { status, ...saved.get() }
   }
 }
 
@@ -72,22 +72,26 @@ for (const variant of variantCases()) {
       if (!errors.has(issue)) errors.set(issue, [])
       errors.get(issue).push(where)
     }
-    async function checkGame(where, game, valid) {
-      const { status, rows } = await post(game)
+    async function checkGame(where, game, valid, expectedScore) {
+      const { status, rows, score } = await post(game)
       if (status !== (valid ? 200 : 400) || rows !== Number(valid)) {
         record(where, 'POST ' + status + ', rows ' + rows)
       }
+      if (expectedScore != null && score !== expectedScore) record(where, 'saved score ' + score + ' expected ' + expectedScore)
     }
-    await checkGame('all', prompts, accepted)
+    await checkGame('all', prompts, accepted, variant.score)
     for (const [i, round] of rounds.entries()) {
-      for (const issue of direct(round, i, prompts[i], variant)) record(round.id, issue)
+      const passes = variant.rejectRounds && !variant.rejectRounds.includes(round.id)
+      const expected = passes ? { difficulty, expect: 'accept', missing: [] } : variant
+      for (const issue of direct(round, i, prompts[i], expected)) record(round.id, issue)
       // scoreGame stops at the first rejected prompt. Also put each edit in
       // an otherwise valid game so that every round reaches the scorer.
-      await checkGame(round.id, controls.with(i, prompts[i]), accepted)
+      await checkGame(round.id, controls.with(i, prompts[i]), expected.expect === 'accept')
     }
     if (errors.size) {
       const details = [...errors].map(([issue, ids]) => ids.join('/') + ' ' + issue)
       assert.fail([expect + ' [' + missing.join(', ') + ']' + (note ? ' (' + note + ')' : ''), ...details].join('\n'))
     }
+    if (variant.score != null) assert.equal(scoreGame(prompts, 'classic', difficulty).score, variant.score)
   })
 }

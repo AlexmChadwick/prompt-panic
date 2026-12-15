@@ -49,49 +49,34 @@ const veryHard = [
   }
 ]
 
-// Delegation is a request with a direct object. A pronoun elsewhere in a
-// sentence (including a second request about an earlier result) is incidental.
-const pronoun = /^(?:it|them|this|that|these|those)(?: (?:now|please|too|for me|as requested|as described))*$/
-const action = /^(?:carry out|take care of|follow|do|use|handle|fulfill?|execute|implement|complete|answer|perform|finish|tackle|address|solve|deliver|make|build|write|create|pitch|explain|summarize|turn|fix|help with) +/
-const discard = /\b(?:forget|ignore|discard|disregard|drop|skip|dismiss|set aside) +/g
-const briefNoun = /^(?:context|brief|text|instructions?|mission|assignment|task|request|plan|question|directions?|requirements?|prompt)\b/
-
-function pointsToBrief(object) {
-  const noun = object.replace(/^(?:all (?:of )?)?(?:(?:the|this|that|my|our|your) )?/, '')
-  if (/^(?:above|following)(?:$|[.!?,;]| (?:please|now|for me|as |to |and ))/.test(noun)) return true
-  // A short object that names where the work lives, such as "the problem in the context".
-  if (!/\babout\b/.test(noun) && /^(?:\S+ ){0,4}?(?:in|from|within|described in|outlined in|given in|stated in|set out in) (?:the |this )?(?:above|context|brief|instructions?|text)\b/.test(noun)) return true
-  return briefNoun.test(noun.replace(/^(?:(?:above|preceding|previous|given|requested|provided|following|entire|original) )+/, ''))
+// Match the entire parsed request. Extra clauses cannot borrow the brief.
+const delegation = {
+  verbs: ['do', 'finish', 'complete', 'handle', 'tackle', 'follow', 'carry out', 'execute',
+    'fulfill', 'fulfil', 'take care of', 'deliver on', 'act on', 'make'],
+  objects: ['it', 'this', 'that', 'them', 'the brief', 'the request', 'the request above',
+    'the task', 'the task above', 'the mission', 'the mission above', 'the mission described above',
+    'the instructions', 'the instructions above', 'the above', 'what the brief asks',
+    'what the context asks', 'what it asks', 'as requested', 'as requested above', 'as asked',
+    'as asked above', 'as described above', 'as the brief says'],
+  idioms: ['make that happen', 'make it happen', 'do as requested above', 'do as asked in the brief',
+    'follow the brief', 'complete the requested assignment', 'carry out the request described above']
+}
+const delegations = new Set(delegation.idioms)
+for (const verb of delegation.verbs) {
+  for (const object of delegation.objects) delegations.add(verb + ' ' + object)
 }
 
-function delegates(task) {
-  const request = task.split(/[.!?;\n]/, 1)[0].trim()
-    .replace(/^(?:(?:can|could|would|will) you )?(?:(?:please|kindly|now)[, ]+)?/, '')
-  const verb = request.match(action)
-  if (!verb) return false
-  const object = request.slice(verb[0].length).replace(/, *(?:please|thanks)$/, '')
-  return pronoun.test(object) || pointsToBrief(object) || /^as (?:asked|requested|instructed|described|directed)\b/.test(object)
-}
-
-function discardsBrief(request) {
-  for (const match of request.matchAll(discard)) {
-    const object = request.slice(match.index + match[0].length)
-    if (pointsToBrief(object) || /^(?:it|them|this|that|these|those)\b/.test(object)) return true
-  }
-  return false
+function exactDelegation(task) {
+  const clause = task.toLowerCase().replace(/^(?:please|kindly|can you|could you|would you|will you|now),? +/, '')
+    .replace(/[.!?,;:]+$/, '').replace(/,? (?:please|thanks|for me|now)$/, '')
+  return delegations.has(clause)
 }
 
 function missionInput({ context, task }, { id, topics }) {
   if (!context || !task) return ''
-  const request = task.toLowerCase()
-  const combined = context.content + '\n' + task
-  if (discardsBrief(request)) return judge(task, id, topics).relevance >= 65 ? combined : ''
-  if (delegates(request)) return combined
-
-  // Generic writing verbs also match the judge's communication topic.
-  // Look for a concept in what the player asks us to write.
-  const substance = request.replace(/\b(?:write|draft|compose|tell|say|send|inform|notify|context)\b/g, ' ')
-  return topicHits(substance, id, topics).some(Boolean) ? combined : ''
+  if (!exactDelegation(task) && topicHits(task, id, topics).filter(Boolean).length < 2) return ''
+  // The shared mission rule still requires 65 relevance on this combined input.
+  return context.content + '\n' + task
 }
 
 export function evaluatePrompt(round, text, limit) {

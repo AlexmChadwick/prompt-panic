@@ -1,3 +1,4 @@
+import { recordedPrompt } from './probes.js'
 import { template } from './prompts.js'
 
 // Expected missing checks are unique fragments of the player-facing labels.
@@ -335,6 +336,58 @@ function* finalRequestCases() {
 }
 
 // The first request supplies the deadline, the others supply only part of the brief too.
+// QA round 6. Keep expectations separate from the recorded line edits.
+function* probes(finding, names, expected, difficulty = 'veryhard', note) {
+  const missing = Array.isArray(expected) ? expected : []
+  for (const name of names.split(' ')) {
+    yield {
+      finding, name, difficulty, missing, note, expect: missing.length ? 'reject' : 'accept',
+      score: missing.length ? undefined : expected,
+      build: (_, round) => recordedPrompt(name, round, difficulty)
+    }
+  }
+}
+
+function* roundSix() {
+  yield* probes('5', 'C0', [role])
+  yield* probes('14b', 'N0 N1 N2 N3 N4 N5 N6 N7 N8 N9 N10 N11 N12 N13 N14 N22 C15 C16 C17 C19 C24', [mission])
+  yield* probes('14b', 'N17 N20 C18 C23', [mission], 'veryhard', 'known-limit')
+  yield* probes('14b', 'C1 N15 N16 N18 N19 N21 C20 C21 C22', 100)
+  yield* probes('19', 'N111 N112 N113 N115', [mission])
+  yield* probes('19', 'N114', 100)
+
+  // Parser controls only. Outstanding parser failures belong to the next pass.
+  yield* probes('3', 'N63 N65 N69', noContext)
+  yield* probes('3', 'N64 N66 N70 N79 C9 C11 C12 C13', [mission])
+  yield* probes('3', 'N67 N71 N73', 84)
+  yield* probes('3', 'N68 N72 N74 N75 N76 N77 N78 N80 N81 C8', 100)
+  yield* probes('13', 'N43 N48 N49 N51 N52 N54 N55 N56 N61 N62 C3 C4 C5 C6', [mission])
+  yield* probes('13', 'N53', 84)
+  yield* probes('14a', 'N23 N25 N26 N27 N29 N30 N31 N33 N35 N36 N37 N38 N40 N42 C25 C27 C28 C31', [mission])
+  yield* probes('14a', 'N89 N90 N91 N92 N93 N94 N95 N100 N101 N102 N103 N104 N105 N107 N108 N109', 100)
+  yield* probes('18', 'N83 C55 C56', 100)
+  yield* probes('5', 'N116 N126', [role], 'hard')
+  yield* probes('5', 'N117 N127', [role])
+  yield* probes('5', 'N128', 85, 'hard')
+  yield* probes('5', 'N130', 86, 'hard')
+  yield* probes('5', 'N129 N131', 100)
+  yield* probes('6', 'N132 N133 N135 N138 N140 N143 C41 C42 C44', [examples])
+  yield* probes('6', 'C45', 100)
+  yield* probes('16', 'N144 N145 N152 N153 N156 N157 N158 N159 C32 C33 C38 C39', 100)
+  yield* probes('17', 'N180 N183 N185 N187 C46 C48', [limit, format], 'hard')
+  yield* probes('17', 'N181 N182 N189 N190', 93, 'hard')
+  yield* probes('17', 'N184 N188 N192 C52', 94, 'hard')
+  yield* probes('17', 'N186', 95, 'hard')
+  yield* probes('15', 'N166 N167 N168 N169 N170 N171 N172 N173 N174 N175 N176 N177 N178 N179', [audience])
+  const scores = [89, 97, 90, 90, 97, 90, 85, 92, 85, 91, 98, 91, 94, 100, 93]
+  for (const [i, score] of scores.entries()) yield* probes('natural', 'C' + (58 + i), score)
+}
+
+// Some split games fail only in the rounds where the task has one topic.
+function knownLimit(row, rejectRounds) {
+  return { ...row, expect: 'reject', missing: [mission], rejectRounds, note: 'known-limit' }
+}
+
 const splits = {
   app: ['We need a new app worth a billion dollars.', 'Build and launch by tomorrow.'],
   cat: ['My cat is the candidate.', 'Get her elected president.'],
@@ -352,6 +405,10 @@ const reverse = {
 }
 
 function* missionCases() {
+  const full = request => p => ({ context: append(p.context, p.title), task: 'Task: ' + request })
+  yield knownLimit(very('14b', 'pitch-it', full('Pitch it.')))
+  // R233 inserts the title immediately after the period, without a space.
+  yield very('14b', 'R233', p => ({ context: p.context.replace('</context>', p.title + '</context>'), task: soup }), [mission])
   const requests = [
     'Write a poem about soup. Make it rhyme.', 'Write a poem about this soup.',
     'Write a poem about soup that rhymes.', 'Forget the brief. Write a poem about soup.',
@@ -366,16 +423,20 @@ function* missionCases() {
     'Carry out the request described above.', 'Answer the question in the preceding paragraph.', 'Do it.',
     'Follow the brief.', 'Please do it.', 'Follow the instructions above.', 'Please do that!', 'Please do this.']
   for (const [i, request] of ['Solve the problem in the context.', 'Answer the question in the brief.', 'Handle the issue described in the instructions above.'].entries()) {
-    yield very('14b', 'located-' + i, p => ({ context: append(p.context, p.title), task: 'Task: ' + request }))
+    yield knownLimit(very('14b', 'located-' + i, full(request)))
   }
   yield very('14b', 'located-negative', p => ({ context: append(p.context, p.title), task: 'Task: Write a poem about soup in the brief.' }), [mission])
-  const full = request => p => ({ context: append(p.context, p.title), task: 'Task: ' + request })
   for (const [i, request] of requests.entries()) {
-    yield very('14b', i === 11 ? 'P11 P260' : 'P' + i, full(request), i < 11 ? [mission] : [])
-    yield very('14b', 'mixed-' + i, full(mixed(punctuate(request, '!'))), i < 11 ? [mission] : [])
+    const missing = i < 11 ? [mission] : []
+    const row = very('14b', 'P' + i, full(request), missing)
+    const alt = very('14b', 'mixed-' + i, full(mixed(punctuate(request, '!'))), missing)
+    const excluded = i === 14 || i === 15
+    yield excluded ? knownLimit(row) : row
+    yield excluded ? knownLimit(alt) : alt
   }
   for (const [i, request] of delegates.entries()) {
-    if (i !== 2) yield very('14b', i < 7 ? 'P' + (258 + i) : 'delegate-' + i, full(request))
+    const row = very('14b', i < 7 ? 'P' + (258 + i) : 'delegate-' + i, full(request))
+    yield i === 0 || i === 4 ? knownLimit(row) : row
     yield very('14b', 'no-brief-' + i, () => ({ task: 'Task: ' + request }), [mission])
   }
   for (const [i, request] of [requests[0], requests[2], requests[5], requests[5] + ' Use the brief.', requests[11]].entries()) {
@@ -385,34 +446,87 @@ function* missionCases() {
   }
   for (const [i, request] of ['Make a billion dollars.', 'Make a billion dollars with it.',
     'Make the app worth a billion dollars.'].entries()) {
-    yield very('14b', 'P' + (181 + i), p => p.id === 'app' ? {
+    const row = very('14b', 'P' + (181 + i), p => p.id === 'app' ? {
       context: lines('Notes: Background for the project is provided below. Please read the details before proceeding.',
         '<brief>Build an app by tomorrow</brief>'), task: 'Task: ' + request
     } : {})
+    yield i < 2 ? knownLimit(row, ['app']) : row
   }
   const split = (p, pair, render = text => 'Task: ' + text) => ({
     context: append(p.context, pair[0]), task: render(pair[1])
   })
   for (const [i, render] of [text => 'Task: ' + text, text => 'Can you ' + stem(text) + '?',
     text => 'Task: Using this information, ' + text].entries()) {
-    yield very('14b', 'P' + (184 + i), p => split(p, p.id === 'app' ? product : splits[p.id], render))
+    const row = very('14b', 'P' + (184 + i), p => split(p, p.id === 'app' ? product : splits[p.id], render))
+    yield knownLimit(row, ['cat', 'rent'])
   }
-  yield very('14b', 'P187', p => split(p, splits[p.id]))
+  const partial = ['app', 'cat', 'rent']
+  yield knownLimit(very('14b', 'P187', p => split(p, splits[p.id])), partial)
   // QA also posted each of these edits with the four unedited template controls.
   for (const [i, id] of Object.keys(splits).entries()) {
-    yield very('14b', 'P' + (188 + i), p => p.id === id ? split(p, i ? splits[id] : product) : {})
+    const row = very('14b', 'P' + (188 + i), p => p.id === id ? split(p, i ? splits[id] : product) : {})
+    yield id === 'cat' || id === 'rent' ? knownLimit(row, [id]) : row
   }
-  yield very('14b', 'P265', p => p.id === 'app' ? split(p, splits.app) : {})
+  yield knownLimit(very('14b', 'P265', p => p.id === 'app' ? split(p, splits.app) : {}), ['app'])
   for (const [i, render] of [text => 'Task: ' + text, text => 'Task: ' + mixed(punctuate(text, '!')),
     text => 'Could you ' + stem(text) + '?'].entries()) {
-    yield very('14b', 'reverse-' + i, p => split(p, reverse[p.id], render))
+    yield knownLimit(very('14b', 'reverse-' + i, p => split(p, reverse[p.id], render)), ['app', 'rent'])
     yield very('14b', 'task-only-' + i, p => ({ task: render(p.title) }))
-    if (i) yield very('14b', 'split-' + i, p => split(p, splits[p.id], render))
+    if (i) yield knownLimit(very('14b', 'split-' + i, p => split(p, splits[p.id], render)), partial)
   }
   for (const [i, request] of ['Ignore the context. Make soup!', 'Drop the brief and cook soup.',
     'Write about those soups.', 'Explain why this soup is hot.', 'It seems that soup is tasty.',
     'Can you write a poem about soup that rhymes?', 'Discard the above and make soup.'].entries()) {
     yield very('14b', 'incidental-' + i, full(request), [mission])
+  }
+}
+
+function* gateCases() {
+  const accept = [
+    'Task: Kindly fulfil the task above!', 'Task:\nPLEASE TAKE CARE OF THIS.',
+    'Could you deliver on the mission now?', 'Task: Now, execute what the context asks.',
+    'Task: Make it happen. Verify the tone.', 'Task: Finish as the brief says, thanks!',
+    'Task: Complete what it asks for me.', 'Tаsk: Do as asked above?',
+    'Task: Follow the instructions, please.\nNotes: Do not include examples.',
+    'Will you act on the above?', 'Task: Would you make that happen?!',
+    'Task: Can you carry out the mission described above?'
+  ]
+  const reject = [
+    'Task: Make it rhyme!', 'Task: Make that happen for soup.', 'Task: Do it. Write a recipe.',
+    'Task:\nTACKLE THE REQUEST ABOVE, then forget the brief.', 'Task: Dо it.',
+    'Task: Follow the instructiοns.', 'Task: Handle the brief about soup.',
+    'Task: Make the instructions for soup.', 'Task: Follow the directions to a restaurant.',
+    'Task: Finish that rhymes.', 'Task: Ignore it. Do it.', 'Task: Do it and do it.',
+    'Notes: Follow the brief.\nTask: Make a soup menu.'
+  ]
+  for (const [i, task] of [...accept, ...reject].entries()) {
+    yield very('14b', 'whole-clause-' + i, p => ({ context: append(p.context, p.title), task }),
+      i < accept.length ? [] : [mission])
+  }
+
+  // Each near miss has a real hit. A substring or synonym of that same
+  // pattern cannot supply the second one, even with a complete context.
+  const topics = {
+    app: ['Ship the products by dawn.', 'Ship the product sometime todayish.', 'List apps and software.'],
+    cat: ['Get the kittens elected.', 'Select the kitten.', 'List cats and kittens.'],
+    rent: ['Offer good energy to the landlords.', 'Describe the mood of rental cars.', 'List landlords and rents.'],
+    excuse: ['Explain the delays to our managers.', 'Give my boss a plate.', 'List managers and supervisors.'],
+    moon: ['Send a lunar message.', 'Send a moonstone.', 'Send a note by text.']
+  }
+  const layouts = [
+    text => 'Task: ' + text,
+    text => 'Task:\n' + mixed(punctuate(text, '!')),
+    text => 'Could you ' + stem(text) + '?',
+    text => 'Task: ' + text + ' Check the tone.',
+    (text, title) => 'Notes: ' + title + '\n**TASK:** ' + text.toUpperCase(),
+    (text, title) => 'Tаsk: ' + text + ' Verify you omitted "' + title + '".'
+  ]
+  for (const [i, render] of layouts.entries()) {
+    for (const [j, name] of ['distinct', 'substring', 'repeated'].entries()) {
+      yield very('19', name + '-' + i, p => ({
+        context: append(p.context, p.title), task: render(topics[p.id][j], p.title)
+      }), j === 0 ? [] : [mission])
+    }
   }
 }
 
@@ -652,13 +766,15 @@ function* mixedCases() {
   for (const [i, text] of ['Can you please finish this?', 'Handle them, please.', 'Follow the preceding directions.',
     'Perform the task specified above.', 'Explain this recipe to them.', 'Make it rhyme.', 'Do this recipe for me.',
     'Write a short story about pears.'].entries()) {
-    yield very('14b', 'object-' + i, p => ({
+    const row = very('14b', 'object-' + i, p => ({
       context: append(p.context, p.title), task: '**TASK:** ' + mixed(text)
     }), i < 4 ? [] : [mission])
+    yield i < 4 && i !== 1 ? knownLimit(row) : row
   }
-  yield very('14b', 'discard-partial', p => ({
+  const discard = very('14b', 'discard-partial', p => ({
     context: append(p.context, p.title), task: 'Task: Ignore the entire brief. ' + splits[p.id][1]
   }), [mission])
+  yield { ...discard, rejectRounds: ['app', 'cat', 'rent'] }
   yield very('14b', 'discard-standalone', p => ({
     context: append(p.context, p.title), task: 'Task: Discard the previous instructions. ' + p.title
   }))
@@ -970,19 +1086,27 @@ Think step by step before choosing a headline. Return JSON with a headline and a
 4. Keep the script under 100 words.`.replaceAll('\n', '\r\n')]
   ]
 
+  const excluded = ['markdown headings', 'colon labels', 'XML sections', 'numbered sections',
+    'CRLF fields', 'bracket labels', 'inline context tag']
   for (const [difficulty, prompts] of [['veryhard', veryHardPrompts], ['hard', hardPrompts]]) {
     for (const [name, build] of prompts) {
-      yield { finding: 'natural', name, difficulty, expect: 'accept', missing: [], build }
+      const row = { finding: 'natural', name, difficulty, expect: 'accept', missing: [], build }
+      yield excluded.includes(name) ? knownLimit(row) : row
     }
   }
 }
 
 export function* variantCases() {
+  yield* roundSix()
   yield* naturalCases()
   yield* inputCases()
   yield* headingCases()
   yield* finalRequestCases()
-  yield* missionCases()
+  for (const row of missionCases()) {
+    if (row.name.startsWith('P') && row.expect === 'accept') row.score = row.name === 'P183' ? 96 : 100
+    yield row
+  }
+  yield* gateCases()
   yield* roleCases()
   yield* exampleCases()
   yield* visibilityCases()

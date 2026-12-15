@@ -5,7 +5,7 @@ import { qaCases } from '../fixtures/qa.js'
 import { exampleCases, formatRuns, soupPrompts, spacingPair, template } from '../fixtures/prompts.js'
 import { judgePrompt, normalizePrompt, withDifficulty } from '../public/difficulty.js'
 import { inspect, packs, rounds, scoreGame, scoreRound } from '../public/game.js'
-import { judge } from '../public/judge.js'
+import { judge, topicHits } from '../public/judge.js'
 import { parsePrompt } from '../public/parse.js'
 import { sources } from '../public/sources.js'
 
@@ -72,10 +72,26 @@ check(success, ['Success means a win', 'Done when it works', 'Criteria: funny', 
 check(verify, ['Before you finish', 'double-check', 'verify', 'Check your answer'], ['checks', 'unverified'])
 check(task, ['Other stuff\n Task: Write it.\n  ', 'What time is it?\n'], ['Task:', 'Task: write it\nThanks', 'A task: sing'])
 check(budget, ['x '.repeat(90), 'x\n'.repeat(220)], ['x '.repeat(89), 'x '.repeat(221)])
-check(brief, ['<brief>Build an app by tomorrow</brief>\nTask: Make a billion dollars.',
-  '<brief>Build an app by tomorrow</brief>\nTask: Make a billion dollars with it.',
-  '<role>Founder</role>\n<context>Build a billion dollar app by tomorrow.</context>\nTask: Pitch it.'],
-  ['Example 1: Build a billion dollar app tomorrow\n<brief>Lunch</brief>\nTask: Make soup.'])
+check(brief, ['<brief>Build an app by tomorrow</brief>\nTask: Make the app worth a billion dollars.',
+  '<context>Build a billion dollar app by tomorrow.</context>\nTask: Make it happen.'],
+  ['Example 1: Build a billion dollar app tomorrow\n<brief>Lunch</brief>\nTask: Make soup.',
+    '<brief>Build an app by tomorrow</brief>\nTask: Make a billion dollars.',
+    '<brief>Build an app by tomorrow</brief>\nTask: Make a billion dollars with it.',
+    '<role>Founder</role>\n<context>Build a billion dollar app by tomorrow.</context>\nTask: Pitch it.'])
+
+test('Very Hard counts distinct whole topic patterns and only the listed suffixes', () => {
+  assert.deepEqual(topicHits('Select electronic cats', 'cat'), [1, 0])
+  assert.deepEqual(topicHits('Rentals have a good mood', 'rent'), [1, 0])
+  assert.deepEqual(topicHits('My boss translates plates', 'excuse'), [1, 0, 0])
+  assert.deepEqual(topicHits('Startup products and projects', 'app'), [1, 0, 0])
+  assert.deepEqual(topicHits('Write, send and draft a text', 'moon'), [0, 0, 1])
+  for (const suffix of ['', 's', 'es', 'ed', 'ing', 'er']) {
+    assert.deepEqual(topicHits('rent' + suffix, 'rent'), [0, 1])
+  }
+  for (const word of ['rental', 'rentedly', 'аrent', 'rentα', 'rent2']) {
+    assert.deepEqual(topicHits(word, 'rent'), [0, 0])
+  }
+})
 
 test('Hard needs a role and a constraint separate from the format', () => {
   const table = rounds[0].title + ' Think step by step. You must return the result as a table.'

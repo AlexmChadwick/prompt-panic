@@ -74,13 +74,23 @@ function normalize(prompt) {
   return prompt.trim().normalize('NFKD').replace(/\p{M}/gu, '').replace(/[’‘]/g, "'").replace(/[-\u2013\u2014_]/g, ' ')
 }
 
-function matches(text, taskId, concepts) {
-  const topic = concepts ?? (Object.hasOwn(topics, taskId) ? topics[taskId] : [])
-  return topic.map(pattern => Number(pattern.test(text)))
+function topicPatterns(taskId, concepts) {
+  return concepts ?? (Object.hasOwn(topics, taskId) ? topics[taskId] : [])
 }
 
+function matches(text, taskId, concepts) {
+  return topicPatterns(taskId, concepts).map(pattern => Number(pattern.test(text)))
+}
+
+// Very Hard only. Move end boundaries past the permitted suffix, including
+// for alternatives like product\b. Keep the judge's original regexes intact.
 export function topicHits(prompt, taskId, concepts) {
-  return matches(normalize(prompt).toLowerCase(), taskId, concepts)
+  const text = normalize(prompt).toLowerCase()
+  return topicPatterns(taskId, concepts).map(pattern => {
+    const source = pattern.source.replace(/\\b(?=\||$)/g, '')
+    const word = new RegExp('(?<![\\p{L}\\p{N}])(?:' + source + ')(?:s|es|ed|ing|er)?(?![\\p{L}\\p{N}])', 'u')
+    return Number(word.test(text))
+  })
 }
 
 // Exported for the training script. Keep preprocessing identical at train and play time.
