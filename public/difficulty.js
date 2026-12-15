@@ -10,7 +10,7 @@ export function normalizePrompt(text, difficulty, limit = Infinity) {
   // Match textarea length before removing padding.
   if (text.length > limit) throw new Error('Incomplete round')
   if (!structured) return text.trim()
-  return text.trim().split('\n')
+  return text.replace(/\p{Cf}/gu, '').replace(/[\u0085\u2028\u2029]/g, '\n').trim().split('\n')
     .map(line => line.trim().replace(/[^\S\n]+/gu, ' ')).join('\n')
 }
 
@@ -22,9 +22,9 @@ const role = requirement('Give me a job (“You are…”)', 'openai', p => p.ro
 const hard = [
   role,
   requirement('Set a limit or say “must”', 'google',
-    p => /\b(?:must|never|do not|\d+\s+(?:word|bullet(?![ -]list\b)|item|minute|character|line|paragraph|step)s?)\b/i.test(p.text)),
+    p => /\b(?:must|never|do not|\d+\s+(?:word|bullet(?![ -]list\b)|item|minute|character|line|paragraph|step)s?)\b/i.test(p.instructions)),
   requirement('Pick a format like JSON or 3 sentences', 'google',
-    p => /\b(?:json|table|(?:bullet(?:ed)?|numbered)[ -]list|\d+\s+sentences?)\b/i.test(p.text)),
+    p => /\b(?:json|table|(?:bullet(?:ed)?|numbered)[ -]list|\d+\s+sentences?)\b/i.test(p.instructions)),
   requirement('Step by step or “success means…”', 'survey', p => p.reasoning || p.success)
 ]
 
@@ -50,9 +50,12 @@ export function evaluatePrompt(round, text, limit) {
   const clean = normalizePrompt(text, round.difficulty, limit)
   const structured = round.difficulty === 'hard' || round.difficulty === 'veryhard'
   const model = structured ? parsePrompt(clean) : { text: clean }
-  let input = clean
+  let input = model.text
   if (round.difficulty === 'veryhard') {
-    input = model.context && model.task ? model.context.content + '\n' + model.task : ''
+    const { context, task } = model
+    const reference = /\b(?:this|that|these|those|it|them|the (?:above|context|brief|following|text))\b/i.test(task)
+    const relevant = context && task && (reference || judge(task, round.id, round.topics).relevance >= 65)
+    input = relevant ? context.content + '\n' + task : ''
   }
   model.result = judge(input, round.id, round.topics)
   return model

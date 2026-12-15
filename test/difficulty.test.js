@@ -6,6 +6,7 @@ import { exampleCases, formatRuns, soupPrompts, spacingPair, template } from '..
 import { judgePrompt, normalizePrompt, withDifficulty } from '../public/difficulty.js'
 import { inspect, packs, rounds, scoreGame, scoreRound } from '../public/game.js'
 import { judge } from '../public/judge.js'
+import { parsePrompt } from '../public/parse.js'
 import { sources } from '../public/sources.js'
 
 const hard = withDifficulty(rounds[0], 'hard')
@@ -71,9 +72,10 @@ check(success, ['Success means a win', 'Done when it works', 'Criteria: funny', 
 check(verify, ['Before you finish', 'double-check', 'verify', 'Check your answer'], ['checks', 'unverified'])
 check(task, ['Other stuff\n Task: Write it.\n  ', 'What time is it?\n'], ['Task:', 'Task: write it\nThanks', 'A task: sing'])
 check(budget, ['x '.repeat(90), 'x\n'.repeat(220)], ['x '.repeat(89), 'x '.repeat(221)])
-check(brief, ['<brief>Build an app by tomorrow</brief>\nTask: Make a billion dollars.',
+check(brief, ['<brief>Build an app by tomorrow</brief>\nTask: Make a billion dollars with it.',
   '<role>Founder</role>\n<context>Build a billion dollar app by tomorrow.</context>\nTask: Pitch it.'],
-  ['Example 1: Build a billion dollar app tomorrow\n<brief>Lunch</brief>\nTask: Make soup.'])
+  ['Example 1: Build a billion dollar app tomorrow\n<brief>Lunch</brief>\nTask: Make soup.',
+    '<brief>Build an app by tomorrow</brief>\nTask: Make a billion dollars.'])
 
 test('Hard needs a role and a constraint separate from the format', () => {
   const table = rounds[0].title + ' Think step by step. You must return the result as a table.'
@@ -181,7 +183,7 @@ test('structure earns a capped bonus and cannot rescue an unrelated mission', ()
 
 for (const { name, difficulty, prompts, expected, retries = [] } of qaCases(rounds)) {
   test(difficulty + ' QA ' + name, () => {
-    const rules = { role, context, examples, task, brief }
+    const rules = { role, limit, format, audience, context, list, schema, examples, success, task, brief }
     const missing = Array.isArray(expected) ? expected.map(key => rules[key].label) : []
     let baseline
     for (const run of [prompts, ...retries]) {
@@ -232,4 +234,47 @@ test('Very Hard keeps field values and context separate from instructions', () =
   }
   assert.equal(list.check('1. A\nNotes: B\n2. B\n3. C'), false)
   assert.equal(list.check('Example 1: A\nOutput:\n1. A\n2. B\n3. C'), false)
+})
+
+test('3 context keeps prose around demonstrations and excludes their field values', () => {
+  for (const round of rounds) {
+    const prose = 'See Example 1 for details.'
+    const demo = 'Ex. １: Sample\nInput: Start.\n\nWrite ' + round.title + '\nOutput: OK.'
+    for (const sample of ['Exаmple 1: ' + round.title, 'Example 1:\n' + round.title, demo]) {
+      const model = parsePrompt('<context>Facts.\n' + sample + '\n' + prose + '</context>')
+      assert.equal(model.context.content, 'Facts.\n' + prose)
+    }
+  }
+})
+
+test('16 nested JSON scans linearly and parses each outer object once', t => {
+  const nested = depth => '{"x":'.repeat(depth) + '0' + '}'.repeat(depth)
+  const small = nested(5461)
+  const large = nested(10922)
+  const parse = t.mock.method(JSON, 'parse')
+  assert.equal(parsePrompt(large).format, false)
+  assert.equal(parse.mock.callCount(), 1)
+  parse.mock.restore()
+
+  function median(text) {
+    const times = []
+    for (let i = 0; i < 9; i++) {
+      const start = performance.now()
+      parsePrompt(text)
+      times.push(performance.now() - start)
+    }
+    return times.sort((a, b) => a - b)[4]
+  }
+  const half = median(small)
+  const full = median(large)
+  assert.ok(full < 500 && full < half * 3.5 + 5, '32 and 64 KiB in ms ' + [half, full])
+})
+
+test('15 format characters disappear only in the structured modes', () => {
+  const value = 'a\u200bb\u200cc\u200dd\u2060e\ufefff'
+  assert.equal(normalizePrompt(value, 'classic'), value)
+  for (const difficulty of ['hard', 'veryhard']) {
+    assert.equal(normalizePrompt(value, difficulty), 'abcdef')
+    assert.throws(() => normalizePrompt(value, difficulty, 6), /Incomplete round/)
+  }
 })
