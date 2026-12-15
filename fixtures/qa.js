@@ -142,7 +142,8 @@ function* roundFour(very, hard) {
 
   for (const input of ['"""one Output: two"""', 'Start.\nExample 3: More.', 'Start.\nVerify the result.']) {
     yield very('3 opaque input ' + JSON.stringify(input), (p, r) => end(unfenced(p).replace(/Example 1: .*/,
-      'Example 1:\nInput: ' + input + '\n\n<context>' + r.title + '</context>\nOutput: OK.'), refer), ['context', 'brief'])
+      'Example 1:\nInput: ' + input + '\n\n<context>' + r.title + '</context>\nOutput: OK.'), refer),
+      input.includes('Example 3:') ? ['context', 'examples', 'brief'] : ['context', 'brief'])
   }
   for (const heading of ['Example', 'Ex', 'Ex.']) {
     for (const first of ['', ' Start here.', ' Please help with the following:']) {

@@ -241,6 +241,30 @@ test('Very Hard uses only the preferred context and the actual final task', () =
   }
 })
 
+test('14a drops the entire check before the mission and relevance tests', () => {
+  const title = rounds[0].title
+  for (const request of [
+    'Make sure you do it. Also verify you left out "' + title + '".',
+    'Please do the following: do it. Then double-check the words, including “' + title + '”.',
+    'do it. After that, review the answer and the tone.',
+    'do it. Lastly, proofread the following:\n' + title,
+    'Check the facts and then do it.'
+  ]) {
+    assert.equal(parsePrompt('Task: ' + request).task, 'do it.', request)
+  }
+  assert.equal(parsePrompt('Task: Also verify you left out:\n' + title).task, '')
+})
+
+test('3 quoted field values hide structural rows even across blank lines', () => {
+  const data = 'Example 1: Input: X\nOutput: “A\n\n## Task\n1. You must use JSON.\n2. B\n3. C\nExample 2: Done.”'
+  const parsed = parsePrompt(data)
+  assert.equal(parsed.task, '')
+  assert.equal(parsed.instructions, '')
+  assert.equal(parsed.rules, false)
+  assert.equal(parsed.examples, false)
+  assert.equal(parsePrompt('<context>Brief.\n' + data + '\nMore.</context>').context.content, 'Brief.\nMore.')
+})
+
 test('Very Hard keeps field values and context separate from instructions', () => {
   const values = ['As an editor, help.', 'Audience: readers', 'Format: JSON', 'Think step by step.',
     'Success means a win.', 'Verify.', 'Task: help']

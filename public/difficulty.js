@@ -50,26 +50,25 @@ const veryHard = [
 ]
 
 // Match the entire parsed request. Extra clauses cannot borrow the brief.
-const delegation = {
-  verbs: ['do', 'finish', 'complete', 'handle', 'tackle', 'follow', 'carry out', 'execute',
-    'fulfill', 'fulfil', 'take care of', 'deliver on', 'act on', 'make'],
-  objects: ['it', 'this', 'that', 'them', 'the brief', 'the request', 'the request above',
-    'the task', 'the task above', 'the mission', 'the mission above', 'the mission described above',
-    'the instructions', 'the instructions above', 'the above', 'what the brief asks',
-    'what the context asks', 'what it asks', 'as requested', 'as requested above', 'as asked',
-    'as asked above', 'as described above', 'as the brief says'],
-  idioms: ['make that happen', 'make it happen', 'do as requested above', 'do as asked in the brief',
-    'follow the brief', 'complete the requested assignment', 'carry out the request described above']
+const verbs = ['do', 'finish', 'complete', 'handle', 'tackle', 'follow', 'carry out', 'execute',
+  'fulfill', 'fulfil', 'take care of', 'deliver on', 'act on', 'answer', 'address', 'solve', 'respond to', 'make']
+const objects = new Set(['it', 'this', 'that', 'them', 'what the brief asks', 'what the context asks',
+  'as requested', 'as requested above', 'as asked', 'as asked above', 'as described above'])
+const nouns = ['request', 'task', 'mission', 'assignment', 'brief', 'instructions', 'plan', 'problem', 'question', 'context']
+const locators = ['above', 'in the context', 'in the brief', 'described above', 'outlined above',
+  'outlined earlier', 'given above', 'in the preceding paragraph', 'from the brief']
+for (const noun of nouns) {
+  objects.add('the ' + noun)
+  for (const where of locators) objects.add('the ' + noun + ' ' + where)
 }
-const delegations = new Set(delegation.idioms)
-for (const verb of delegation.verbs) {
-  for (const object of delegation.objects) delegations.add(verb + ' ' + object)
-}
+const idioms = ['make that happen', 'make it happen', 'do as requested above', 'do as asked in the brief',
+  'follow the brief', 'complete the requested assignment', 'carry out the request described above']
 
 function exactDelegation(task) {
   const clause = task.toLowerCase().replace(/^(?:please|kindly|can you|could you|would you|will you|now),? +/, '')
     .replace(/[.!?,;:]+$/, '').replace(/,? (?:please|thanks|for me|now)$/, '')
-  return delegations.has(clause)
+  return idioms.includes(clause) || verbs.some(verb =>
+    clause.startsWith(verb + ' ') && objects.has(clause.slice(verb.length + 1)))
 }
 
 function missionInput({ context, task }, { id, topics }) {

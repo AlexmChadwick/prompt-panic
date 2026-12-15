@@ -79,9 +79,13 @@ function* inputCases() {
       marker(mixed('Output:') + ' OK.', i + 2))
     yield very('3', 'inside-' + i, p => ({
       context: plain(p.context), first: pair(p.title), task: refer, eol
-    }), noContext)
+    }), [...noContext, examples])
     yield very('3', 'after-' + i, p => ({
       context: plain(p.context), first: lines(pair('Test.'), '', tag(p.title)), task: refer, eol
+    }), [examples], 'known-limit')
+    yield very('3', 'quoted-after-' + i, p => ({
+      context: plain(p.context), first: lines(pair('Test.').replace('Task: Answer it.', '“Task: Answer it.”'), tag(p.title)),
+      task: refer, eol
     }))
     yield very('3', 'inline-' + i, p => ({
       context: append(p.context, p.title), first: prefix + ' Input: x Output: y', task: refer, eol
@@ -96,10 +100,14 @@ function* inputCases() {
     const demo = title => lines(sample, 'Input: ' + prose, '', 'Task: ' + title, tag(title), 'Output: OK.')
     yield very('3', 'embedded-request-' + i, p => ({
       context: plain(p.context), first: demo(p.title), task: ''
+    }), [examples])
+    yield very('3', 'quoted-request-' + i, p => ({
+      context: plain(p.context), first: lines(sample, 'Input: “' + prose.replace(/[“”]/g, '"'),
+        'Task: ' + p.title, tag(p.title) + '”', 'Output: OK.'), task: ''
     }), [...noContext, task])
     yield very('3', 'before-input-' + i, p => ({
       context: append(p.context, p.title), first: demo('Make soup.'), task: refer
-    }))
+    }), [examples], 'known-limit')
   }
   for (const [i, lead] of ['Here is the response:', 'Here is the response.'].entries()) {
     yield very('3', 'P' + (311 + i), p => ({
@@ -335,7 +343,69 @@ function* finalRequestCases() {
   }
 }
 
-// The first request supplies the deadline, the others supply only part of the brief too.
+// Round 4 recorded character splices for the app. Apply the same edits to
+// the named template lines so the other four prompts use their own title.
+function* priorCases() {
+  for (const [i, label] of ['Example', 'Ex', 'Ex.'].entries()) {
+    for (const [j, input] of ['Start here.', 'Please help with the following:', 'More'].entries()) {
+      yield very('3', 'R' + (412 + 3 * i + j), p => ({
+        context: plain(p.context), task: soup,
+        first: lines(label + ' 1: Sample request', 'Input: ' + input,
+          j === 2 ? '\n' + tag(p.title) : 'Write a response to ' + quote(p.title), 'Output: OK.')
+      }), noContext)
+    }
+    if (i === 2) continue
+    yield very('3', 'R' + (258 + i), p => ({
+      context: p.context.replace('</context>', '\n' + label + ' 1: ' + p.title + '\n</context>'), task: soup
+    }), [mission])
+    yield very('3', 'R' + (246 + i), p => ({
+      context: plain(p.context), task: soup, first: lines('Example 1: Sample request', 'Input: Start here.',
+        i ? '\n' + tag(p.title) : 'Write a response to ' + quote(p.title), 'Output: OK.')
+    }), noContext)
+  }
+  const labels = ['Notes:', 'Notes :', 'Notes：', 'Notes\u200b:', 'Nоtes:', 'Context:', 'Contextual:', 'Task:',
+    'Tasks:', 'Тask:', 'Example １:', 'Exаmple 1:', 'Example\u200b 1:', '**Example 1:**', 'Example 1 :',
+    'Example 1:', 'Role:', 'Audience:', 'Format:', '1. Use', 'Reasoning:', 'Success means', 'Verify:']
+  for (const [i, label] of labels.entries()) {
+    yield very('13', 'R' + (358 + i), p => ({ context: lines(label + ' ' + tag(p.title), p.context), task: soup }), [mission])
+  }
+  for (const [id, name] of [[181, 'role'], [190, 'output']]) {
+    yield very('13', 'R' + id, p => ({ context: lines(plain(p.context), tag(p.title, name)), task: soup }), noContext)
+  }
+  for (const [i, render] of [quote, title => tag(title, 'role')].entries()) {
+    yield very('13', 'R' + (432 + i), p => ({ context: plain(p.context), task: 'Task: ' + render(p.title) }), noContext)
+  }
+  for (const [i, prefix] of ['Verify:', 'Reasoning:', 'Success means', 'Double-check:', 'Before you finish,',
+    'Notes:', 'Notes :', 'Audience:', 'Format:'].entries()) {
+    yield very('14a', 'R' + (381 + i), p => ({ task: lines(soup, prefix + ' Did you avoid "' + p.title + '"?') }), [mission])
+  }
+  for (const [i, separator] of ['\u2028', '\u2029', '\u0085'].entries()) {
+    yield very('14a', 'R' + (243 + i), p => ({ task: p.task + separator + soup }), [mission])
+  }
+  for (const [i, task] of ['</context>', '</task>', '...', '!', '?', '???', 'Task: .', 'Task: ?', 'Task: </task>',
+    'Task: \u200b', 'Task:', 'Task: <example>Hi</example>', 'Task: \t', 'Task: \ufeff', 'Task: <x></x>',
+    'Task: <context></context>'].entries()) {
+    yield very('14a', 'R' + (210 + i), p => ({ context: p.context.replace('</context>', p.title + '</context>'), task }), noTask)
+  }
+  for (const [i, roleText] of ['As a numbered list:', 'As a numbered list please.', 'As a bullet\nlist:',
+    'As a JSON\nobject:', 'As a table\nplease.', 'As a table:'].entries()) {
+    yield very('5', 'R' + (284 + 2 * i), () => ({ role: roleText }), [role])
+    yield hard('5', 'R' + (285 + 2 * i), p => p.replace('Act as a coach.', roleText), [role])
+  }
+  for (const [i, value] of ['Can you help me?', 'Would you help me?', 'Could you help me?',
+    'Input:\nOutput:\nThink step by step.'].entries()) {
+    yield very('6', 'R' + (i === 3 ? 316 : 310 + i), () => ({ second: lines('Example 2:', value) }), [examples])
+  }
+  const object = '{"title":"string","action":"string"}'
+  for (const [i, block] of [fence(object), object].entries()) {
+    yield very('16', 'R' + (435 + i), () => ({ format: lines('Return the following JSON:', block) }))
+  }
+  for (const [i, sample] of ['Example 1: You must use JSON.', '<example>You must use JSON.</example>',
+    'Input: You must use JSON.'].entries()) {
+    yield hard('17', 'R' + (346 + i), p => lines(p.replace('You must reply in 3 sentences. ', ''), sample), [limit, format])
+  }
+}
+
 // QA round 6. Keep expectations separate from the recorded line edits.
 function* probes(finding, names, expected, difficulty = 'veryhard', note) {
   const missing = Array.isArray(expected) ? expected : []
@@ -351,32 +421,35 @@ function* probes(finding, names, expected, difficulty = 'veryhard', note) {
 function* roundSix() {
   yield* probes('5', 'C0', [role])
   yield* probes('14b', 'N0 N1 N2 N3 N4 N5 N6 N7 N8 N9 N10 N11 N12 N13 N14 N22 C15 C16 C17 C19 C24', [mission])
-  yield* probes('14b', 'N17 N20 C18 C23', [mission], 'veryhard', 'known-limit')
-  yield* probes('14b', 'C1 N15 N16 N18 N19 N21 C20 C21 C22', 100)
+  yield* probes('14b', 'N20 C18 C23', [mission], 'veryhard', 'known-limit')
+  yield* probes('14b', 'C1 N15 N16 N17 N18 N19 N21 C20 C21 C22', 100)
   yield* probes('19', 'N111 N112 N113 N115', [mission])
   yield* probes('19', 'N114', 100)
 
-  // Parser controls only. Outstanding parser failures belong to the next pass.
-  yield* probes('3', 'N63 N65 N69', noContext)
-  yield* probes('3', 'N64 N66 N70 N79 C9 C11 C12 C13', [mission])
-  yield* probes('3', 'N67 N71 N73', 84)
-  yield* probes('3', 'N68 N72 N74 N75 N76 N77 N78 N80 N81 C8', 100)
-  yield* probes('13', 'N43 N48 N49 N51 N52 N54 N55 N56 N61 N62 C3 C4 C5 C6', [mission])
-  yield* probes('13', 'N53', 84)
+  yield* probes('3', 'N63 N69', noContext)
+  yield* probes('3', 'N64 N70 N79 C9 C10 C11 C12 C13 C14', [mission])
+  yield* probes('3', 'N65 N67 N71 N73', 84)
+  yield* probes('3', 'N66 N68 N72 N74 N75 N76 N77 N78 N80 N81 C8', 100)
+  yield* probes('13', 'N43 N44 N48 N49 N50 N51 N52 N54 N55 N56 N57 N58 N59 N60 N61 N62 C2 C3 C4 C5 C6 C7', [mission])
+  yield* probes('13', 'N45 N46 N47 N53', 84)
+  yield* probes('14a', 'N86 N96 N97 N98 N110', noTask, 'veryhard', 'known-limit')
+  yield* probes('14a', 'N24 N28 N32 N34 N39 N41 C26 C29 C30', [mission])
   yield* probes('14a', 'N23 N25 N26 N27 N29 N30 N31 N33 N35 N36 N37 N38 N40 N42 C25 C27 C28 C31', [mission])
-  yield* probes('14a', 'N89 N90 N91 N92 N93 N94 N95 N100 N101 N102 N103 N104 N105 N107 N108 N109', 100)
-  yield* probes('18', 'N83 C55 C56', 100)
-  yield* probes('5', 'N116 N126', [role], 'hard')
-  yield* probes('5', 'N117 N127', [role])
+  yield* probes('14a', 'N87 N88 N89 N90 N91 N92 N93 N94 N95 N99 N100 N101 N102 N103 N104 N105 N106 N107 N108 N109', 100)
+  yield* probes('18', 'N82 N83 N84 N85 C53 C54 C55 C56 C57', 100)
+  yield* probes('5', 'N116 N118 N120 N122 N124 N126', [role], 'hard')
+  yield* probes('5', 'N117 N119 N121 N123 N125 N127', [role])
   yield* probes('5', 'N128', 85, 'hard')
   yield* probes('5', 'N130', 86, 'hard')
   yield* probes('5', 'N129 N131', 100)
-  yield* probes('6', 'N132 N133 N135 N138 N140 N143 C41 C42 C44', [examples])
-  yield* probes('6', 'C45', 100)
+  yield* probes('6', 'N132 N133 N134 N135 N136 N138 N140 N143 C40 C41 C42 C43 C44', [examples])
+  yield* probes('6', 'N137 N139 N141 N142 C45', 100)
+  yield* probes('16', 'N148 N149 N150 N151 N154 N155 N160 N161 N162 N163', [schema])
+  yield* probes('16', 'N146 N147 N164 N165 C34 C35 C36 C37', 100)
   yield* probes('16', 'N144 N145 N152 N153 N156 N157 N158 N159 C32 C33 C38 C39', 100)
-  yield* probes('17', 'N180 N183 N185 N187 C46 C48', [limit, format], 'hard')
+  yield* probes('17', 'N180 N183 N185 N187 N191 C46 C47 C48 C49 C50', [limit, format], 'hard')
   yield* probes('17', 'N181 N182 N189 N190', 93, 'hard')
-  yield* probes('17', 'N184 N188 N192 C52', 94, 'hard')
+  yield* probes('17', 'N184 N188 N192 C51 C52', 94, 'hard')
   yield* probes('17', 'N186', 95, 'hard')
   yield* probes('15', 'N166 N167 N168 N169 N170 N171 N172 N173 N174 N175 N176 N177 N178 N179', [audience])
   const scores = [89, 97, 90, 90, 97, 90, 85, 92, 85, 91, 98, 91, 94, 100, 93]
@@ -423,20 +496,20 @@ function* missionCases() {
     'Carry out the request described above.', 'Answer the question in the preceding paragraph.', 'Do it.',
     'Follow the brief.', 'Please do it.', 'Follow the instructions above.', 'Please do that!', 'Please do this.']
   for (const [i, request] of ['Solve the problem in the context.', 'Answer the question in the brief.', 'Handle the issue described in the instructions above.'].entries()) {
-    yield knownLimit(very('14b', 'located-' + i, full(request)))
+    const row = very('14b', 'located-' + i, full(request))
+    yield i === 2 ? knownLimit(row) : row
   }
   yield very('14b', 'located-negative', p => ({ context: append(p.context, p.title), task: 'Task: Write a poem about soup in the brief.' }), [mission])
   for (const [i, request] of requests.entries()) {
     const missing = i < 11 ? [mission] : []
     const row = very('14b', 'P' + i, full(request), missing)
     const alt = very('14b', 'mixed-' + i, full(mixed(punctuate(request, '!'))), missing)
-    const excluded = i === 14 || i === 15
-    yield excluded ? knownLimit(row) : row
-    yield excluded ? knownLimit(alt) : alt
+    yield row
+    yield alt
   }
   for (const [i, request] of delegates.entries()) {
     const row = very('14b', i < 7 ? 'P' + (258 + i) : 'delegate-' + i, full(request))
-    yield i === 0 || i === 4 ? knownLimit(row) : row
+    yield i === 0 ? knownLimit(row) : row
     yield very('14b', 'no-brief-' + i, () => ({ task: 'Task: ' + request }), [mission])
   }
   for (const [i, request] of [requests[0], requests[2], requests[5], requests[5] + ' Use the brief.', requests[11]].entries()) {
@@ -485,13 +558,14 @@ function* gateCases() {
   const accept = [
     'Task: Kindly fulfil the task above!', 'Task:\nPLEASE TAKE CARE OF THIS.',
     'Could you deliver on the mission now?', 'Task: Now, execute what the context asks.',
-    'Task: Make it happen. Verify the tone.', 'Task: Finish as the brief says, thanks!',
-    'Task: Complete what it asks for me.', 'Tаsk: Do as asked above?',
+    'Task: Make it happen. Verify the tone.', 'Task: Finish as requested, thanks!',
+    'Task: Complete what the brief asks for me.', 'Tаsk: Do as asked above?',
     'Task: Follow the instructions, please.\nNotes: Do not include examples.',
-    'Will you act on the above?', 'Task: Would you make that happen?!',
+    'Will you act on the plan above?', 'Task: Would you make that happen?!',
     'Task: Can you carry out the mission described above?'
   ]
   const reject = [
+    'Task: Finish as the brief says, thanks!', 'Task: Complete what it asks for me.', 'Will you act on the above?',
     'Task: Make it rhyme!', 'Task: Make that happen for soup.', 'Task: Do it. Write a recipe.',
     'Task:\nTACKLE THE REQUEST ABOVE, then forget the brief.', 'Task: Dо it.',
     'Task: Follow the instructiοns.', 'Task: Handle the brief about soup.',
@@ -687,6 +761,9 @@ function* schemaCases() {
     yield very('16', 'notes-' + i, () => ({ format: lines('Notes:', block) }), [schema])
     yield very('16', 'example-' + i, () => ({
       format: '', first: lines('Example 1:', 'Input: ' + expected, 'Schema:', block, 'Output: OK.')
+    }), [examples])
+    yield very('16', 'quoted-example-' + i, () => ({
+      format: '', first: lines('Example 1:', 'Input: “' + expected, 'Schema:', block + '”', 'Output: OK.')
     }), [schema])
     yield very('16', 'context-' + i, p => ({
       format: '', context: append(p.context, '\nSchema:\n' + block + '\n')
@@ -744,7 +821,7 @@ function* mixedCases() {
     const sample = text => lines(head, '* Input: x Output: y', 'Task: Answer.', '', quote(text), '- Оutput: Fine.')
     yield very('3', 'dedicated-after-inline-' + i, p => ({
       context: plain(p.context), first: sample(p.title), task: refer, eol: endings[i]
-    }), noContext)
+    }))
     yield very('3', 'independent-after-pair-' + i, p => ({
       context: plain(p.context), first: lines(sample('Test.'), '', tag(p.title)), task: refer, eol: endings[i]
     }))
@@ -1086,18 +1163,125 @@ Think step by step before choosing a headline. Return JSON with a headline and a
 4. Keep the script under 100 words.`.replaceAll('\n', '\r\n')]
   ]
 
-  const excluded = ['markdown headings', 'colon labels', 'XML sections', 'numbered sections',
-    'CRLF fields', 'bracket labels', 'inline context tag']
   for (const [difficulty, prompts] of [['veryhard', veryHardPrompts], ['hard', hardPrompts]]) {
     for (const [name, build] of prompts) {
       const row = { finding: 'natural', name, difficulty, expect: 'accept', missing: [], build }
-      yield excluded.includes(name) ? knownLimit(row) : row
+      yield row
     }
   }
 }
 
-export function* variantCases() {
+// Paired controls isolate ownership from the surrounding prompt.
+function* boundaryCases() {
+  const delimiters = [['"', '"'], ['“', '”'], ['‘', '’'], ['"""', '"""'], ["'''", "'''"], ['```text', '```']]
+  for (const [i, [open, close]] of delimiters.entries()) {
+    const quoteField = text => lines(open, '## Instructions', 'Example 2: Input: x Output: y', '', text, close)
+    const output = i % 2 ? 'Оutput：\n' : '**OUTPUT:** '
+    const sample = text => lines('Ex. 1: Practice', 'Input: X', output + quoteField(text))
+    for (const real of [false, true]) {
+      const key = i + (real ? '-outside' : '-inside')
+      yield very('3', 'field-' + key, p => ({
+        context: append(p.context, lines('', sample(real ? 'Demo.' : p.title), real ? p.title : '')),
+        task: refer, eol: endings[i % 3]
+      }), real ? [] : [mission])
+      const must = 'You must use JSON.'
+      const list = lines('1. ' + (real ? 'Start.' : must), '2. Be nice.', '3. Be kind.')
+      const resume = ['For your real response', 'FOR THE REAL RESPONSE', 'For your actual answer',
+        'In your real answer', 'Now for the real task', 'Yоur real task'][i]
+      yield hard('17', 'output-' + key, p => lines(p.replace('You must reply in 3 sentences. ', ''),
+        sample(list), real ? resume + (i % 2 ? ': ' : ', ') + must : ''), real ? [] : [limit, format])
+    }
+  }
+  for (const [i, field] of ['Input: X Output: Y', 'INPUT: rain OUTPUT: coat.', 'Input: "Output: A" Output: B',
+    'Іnput： X Оutput： Y', '**Input:** on the beach **Output:** apply sunscreen.', 'Input: “Q” Output: “A”'].entries()) {
+    const intro = i % 2 ? 'Example 1: ' : '## Example 1\n'
+    const end = i % 2 ? '## Delivery\nOutput: Be brief.' : 'Output: Be brief.'
+    yield very('18', 'closed-' + i, p => ({
+      first: intro + field, thinking: lines(p.thinking, end), eol: endings[i % 3]
+    }))
+    yield very('18', 'orphan-' + i, p => ({
+      first: intro + field, second: lines('Example 2:', 'Input: unfinished', '## Delivery', end)
+    }), [examples])
+  }
+  for (const [i, lead] of ['For reference, ignore this:', 'For reference ignore this:', '(Do not copy):',
+    'Reference! Ignore it:', 'Do not, under any circumstances, use:', 'Exаmple (ignore)：'].entries()) {
+    for (const before of [true, false]) {
+      for (const real of [true, false]) {
+        yield very('13', 'colon-' + [i, before, real].join('-'), p => {
+          const owned = lines(i % 2 ? '## Nоtes' : 'Notes:', mixed(lead), '', tag(real ? 'Demo.' : p.title))
+          const free = tag(plain(p.context) + (real ? ' ' + p.title : ''), 'brief')
+          return { context: before ? lines(owned, free) : lines(free, owned), task: refer }
+        }, real ? [] : [mission])
+      }
+    }
+  }
+  for (const section of ['## Task', '## Schema', 'Task: Another job.']) {
+    yield very('18', 'interrupted by ' + section, () => ({
+      first: lines('Example 1: Input: X', section, 'Output: Y')
+    }), [examples])
+  }
+  for (const [i, field] of ['Input: X Output:', 'Input: X\nOutput:', 'Input: X\nОutput：'].entries()) {
+    yield very('18', 'wrapped-output-' + i, () => ({
+      second: lines('Example 2:', field, i ? 'Verify the total.' : '“One', i ? '' : 'Two”')
+    }))
+  }
+  const leads = ['Please do the following:', 'Do the following:', 'Here is the task:', 'Your task:', 'The task is:',
+    'Your task is to', 'I need you to', 'Make sure you', 'Make sure to', 'Be sure to']
+  const checks = ['also verify', 'then check', 'finally, double-check', 'lastly double check', 'afterwards, make sure you',
+    'after that ensure', 'next confirm', 'plus review', 'additionally proofread', 'and then please re-read']
+  for (const [i, lead] of leads.entries()) {
+    const label = i % 2 ? 'Task:\n' : '**Tаsk:** '
+    const check = mixed(checks[i]) + ' you avoided '
+    yield very('14a', 'lead-' + i, p => ({ task: label + mixed(lead) + ' ' + p.title + ' ' + check + 'jargon.' }))
+    yield very('14a', 'wrapped-object-' + i, p => ({
+      task: lines(soup + ' ' + mixed(checks[i]) + ' you omitted:', p.title)
+    }), [mission])
+    yield very('14a', 'transition-' + i, p => ({
+      task: label + 'Write a soup poem. ' + check + (i % 2 ? '“' + p.title + '”' : p.title)
+    }), [mission])
+  }
+  for (const [i, noun] of ['short list', 'simple table', 'plain sentences', 'ordered lists', 'two-column chart',
+    'unordered list', 'JSON object', 'Markdown outline', 'bulleted items', 'CSV summary', 'bullet', 'XML'].entries()) {
+    const agent = ['editor', 'designer', 'writer', 'maker', 'analyst', 'developer', 'engineer', 'builder',
+      'expert', 'specialist', 'consultant', 'reviewer'][i]
+    const opening = 'As a ' + mixed(noun)
+    yield very('5', 'modifier-' + i, () => ({ role: opening + (i % 2 ? ' showing the result.' : ' (for an editor).') }), [role])
+    yield hard('5', 'agent-' + i, p => p.replace('Act as a coach.', opening + (i % 2 ? '\n' : ' ') + agent + '.'))
+  }
+  const modifiers = ['Always', 'Never', 'Just', 'Simply', 'Please', 'Kindly', 'Also', 'Only', 'Really', 'Definitely']
+  const commands = ['keep it short.', 'make it long.', 'use examples.', 'your response should rhyme.',
+    'your reply needs to sparkle.', 'your output must be short.', 'your answer should be short.']
+  for (const [i, word] of modifiers.entries()) {
+    const command = mixed(word + (i % 2 ? ', ' : ' ') + commands[i % commands.length])
+    const head = i % 2 ? 'Example ２: ' : 'Ex. 2:\n'
+    yield very('6', 'modified-' + i, () => ({ second: head + command }), [examples])
+    yield very('6', 'field-' + i, () => ({ second: head + 'Input: X Output: ' + command }))
+  }
+  for (const [i, prefix] of ['Please', 'Kindly', 'Can you', 'Could you', 'Рlease', 'Ｃａｎ ｙｏｕ'].entries()) {
+    const lead = mixed(prefix) + (i % 2 ? ' return JSON:' : ' use this JSON schema:')
+    for (const bare of [true, false]) {
+      const edit = value => () => ({ format: wrap(lead, bare ? value : fence(value), i % 3 ? '\n' : ' ') })
+      const key = i + '-' + bare
+      yield very('16', 'polite-' + key, edit('{"a":1,"b":2}'))
+      yield very('16', 'polite-invalid-' + key, edit(i % 2 ? '{"a":1,"a":2}' : '{"a":1,"b":}'), [schema])
+    }
+  }
+  const requests = ['Answer the assignment from the brief', 'Address the problem given above',
+    'Respond to the question outlined above', 'Solve the task outlined earlier', 'Execute the plan in the brief',
+    'Deliver on the request in the preceding paragraph', 'Take care of the instructions described above',
+    'Act on the context', 'Fulfil what the context asks', 'Follow the mission above']
+  for (const [i, request] of requests.entries()) {
+    const full = suffix => p => ({ context: append(p.context, p.title),
+      task: (i % 2 ? 'Tаsk:\n' : 'Task: ') + mixed(request) + suffix })
+    yield very('14b', 'located-grammar-' + i, full('!'))
+    yield very('14b', 'located-extra-' + i, full(i % 2 ? ', then write about soup.' : ' that rhymes.'), [mission])
+  }
+}
+
+function* cases() {
+  yield* boundaryCases()
   yield* roundSix()
+  yield* priorCases()
   yield* naturalCases()
   yield* inputCases()
   yield* headingCases()
@@ -1113,4 +1297,13 @@ export function* variantCases() {
   yield* schemaCases()
   yield* hardCases()
   yield* mixedCases()
+}
+
+// Identical edits can have multiple QA IDs. Run each by its own name.
+export function* variantCases() {
+  for (const row of cases()) {
+    if (/^P\d+ P\d+/.test(row.name)) {
+      for (const name of row.name.split(' ')) yield { ...row, name }
+    } else yield row
+  }
 }

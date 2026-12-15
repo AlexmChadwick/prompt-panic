@@ -14,20 +14,23 @@ const imperatives = new Set([
   'generate', 'translate', 'solve', 'consider', 'read', 'apply', 'address', 'outline', 'send', 'design'
 ])
 function isDirective(text) {
+  text = text.replace(/^(?:(?:always|never|just|simply|please|kindly|also|only|really|definitely)\b[, ]+)+/i, '')
+  if (/^your (?:answer|response|reply|output) (?:must|should|needs to)\b/i.test(text)) return true
   const verb = text.match(/^[a-z]+/i)?.[0].toLowerCase()
-  return imperatives.has(verb) || /^(?:just|please|kindly|(?:can|could|would|will) you|you (?:must|should|are)|never|must)\b/i.test(text)
+  return imperatives.has(verb) || /^(?:(?:can|could|would|will) you|you (?:must|should|are)|must)\b/i.test(text)
 }
-const selfCheck = /^(?:before you finish|double[ \u2010-]?check|self[ \u2010-]?check|verify|check|make sure|ensure|confirm|review|validate|did you|have you|are you sure|think step|reason step|success means|done when)\b/i
+const selfCheck = /^(?:before you finish|double[ \u2010-]?check|self[ \u2010-]?check|verify|check|make sure|ensure|confirm|review|proofread|re-read|validate|did you|have you|are you sure|think step|reason step|success means|done when)\b/i
 const polite = /^(?:(?:can|could|would|will) you +)?(?:(?:please|kindly)[, ]+)?/i
 const inlineTag = /^(?:i|b|strong|em|span|u|code)$/i
 const reserved = /^(?:role|audience|rules?|constraints?|format|schema|json|reasoning|success|criteria|verify|verification|notes?|task|request|input|output|checks?|system|instructions?|samples?|demos?|examples?\d*)(?:[._:-].*)?$/i
 const demo = /^ex(?:ample|\.)? *#? *(\d+)\b(?: *[:.)-])? */i
+const responseLead = /^(?:for your real response|for the real response|for your actual answer|in your real answer|now for the real task|your real task)\b/i
 const field = /^(input|output) *: */i
 const heading = /^([\p{L}][\p{L}\p{M}\p{N} _-]*) *: */u
 const contextName = /^(?:context|background|brief|situation|scenario|mission)$/i
 const ruleSection = /^(?:rules?|constraints?)$/
 const xmlSections = new Set('role audience rule rules constraint constraints format schema reasoning success criteria verify verification task'.split(' '))
-const schemaLead = /^(?:(?:return|use|respond with|output) +(?:(?:the following|this|the|an?) +)?json(?: (?:schema|object|format))?(?: like this)?|json(?: schema| object)?|schema|format|the json should look like) *:?$/i
+const schemaLead = /^(?:(?:please|kindly|can you|could you),? )?(?:(?:return|use|respond with|output) +(?:(?:the following|this|the|an?) +)?json(?: (?:schema|object|format))?(?: like this)?|json(?: schema| object)?|schema|format|the json should look like) *:?$/i
 
 const latin = { а:'a', α:'a', в:'b', β:'b', с:'c', е:'e', ε:'e', н:'h', η:'h', і:'i', ι:'i',
   ј:'j', к:'k', κ:'k', м:'m', μ:'m', ν:'v', о:'o', ο:'o', р:'p', ρ:'p', ѕ:'s', т:'t', τ:'t',
@@ -69,6 +72,51 @@ function expand(row, value, render = block => block.content) {
   return value.replace(reference, (_, index) => render(row.blocks[index]))
 }
 
+// Collapse quoted field data before looking for tags, headings or inline Output.
+// Only visibility matters. An unterminated quote owns the remaining text.
+function opaqueFields(text) {
+  const tokens = /"""|'''|```|["“‘＂]|\n/g
+  if (!/["“‘＂]|'''|```/.test(text)) return text
+  const closing = { '“': '”', '‘': '’' }
+  let cursor = 0, start = 0, result = '', pending = false, continuation = false
+  for (let token; (token = tokens.exec(text));) {
+    const open = token[0]
+    const line = fold(cleanLine(text.slice(start, token.index)))
+    const body = line.replace(markers, '').replace(demo, '')
+    const label = field.test(body)
+    if (open === '\n') {
+      continuation = label && !inlineOutput.test(body.replace(field, '')) ||
+        continuation && line && !heading.test(line) && !demo.test(line) && !responseLead.test(line)
+      pending = label && line.endsWith(':') || pending && !line
+      start = tokens.lastIndex
+      continue
+    }
+    if (!label && !pending && !(continuation && !line && open.length === 1)) {
+      // Skip non-field lines, including large JSON objects, in one pass.
+      const end = text.indexOf('\n', token.index)
+      if (end < 0) break
+      continuation = false
+      start = tokens.lastIndex = end + 1
+      continue
+    }
+    const close = closing[open] ?? open
+    let end = tokens.lastIndex
+    while (end < text.length && !text.startsWith(close, end)) end += text[end] === '\\' ? 2 : 1
+    let value = text.slice(tokens.lastIndex, end)
+    if (open === '```') value = value.replace(/^[^\n]*\n/, '')
+    result += text.slice(cursor, token.index) + (visible(value) ? 'x' : '""')
+    cursor = tokens.lastIndex = start = end + close.length
+    pending = text[start] !== '\n'
+  }
+  return result + text.slice(cursor)
+}
+
+const markers = /^(?:(?:[-*+•]|(\d+)[.)]|(#{1,6}))(?: +|$))+/
+function cleanLine(line) {
+  return line.normalize('NFKC').replace(/[\p{Default_Ignorable_Code_Point}\p{Cf}]/gu, '')
+    .replace(/\*\*|__/g, '').trim().replace(/\s+/gu, ' ')
+}
+
 function rows(text, inContext = false) {
   const result = []
   const tokens = /<([\p{L}][\p{L}\d_:.-]*)(?: [^>\n]*)?>([\s\S]*?)<\/\1>|(```|"""|''')([\s\S]*?)\3|\{|\n|$/giu
@@ -78,6 +126,7 @@ function rows(text, inContext = false) {
   let previous
   let unfinished = false
   text = text.replace(/\r\n?|[\u0085\u2028\u2029]/g, '\n').replaceAll('\ufffc', '')
+  text = opaqueFields(text)
   for (let token; (token = tokens.exec(text));) {
     const [raw, tag, body, quote, quoted] = token
     line += text.slice(cursor, token.index)
@@ -100,9 +149,7 @@ function rows(text, inContext = false) {
         content: content.trim(), multiline: raw.includes('\n') || content.includes('\n') })
       continue
     }
-    const clean = line.normalize('NFKC').replace(/[\p{Default_Ignorable_Code_Point}\p{Cf}]/gu, '')
-      .replace(/\*\*|__/g, '').trim().replace(/\s+/gu, ' ')
-    const row = classify(clean, blocks, previous, inContext)
+    const row = classify(cleanLine(line), blocks, previous, inContext)
     result.push(row)
     if (row.kind !== 'blank') previous = row
     if (!raw) break
@@ -113,13 +160,15 @@ function rows(text, inContext = false) {
 }
 
 const roleStart = /^(?:(?:please|kindly) +)?(?:as an?|you are|act as)\b/i
-const roleFragment = /^(?:a|an|as|are|bullet(?:ed)?|numbered|ordered|unordered|json|markdown|xml|csv|table|list|column|point)$/i
+const roleFragment = /^(?:a|an|as|are|column|point)$/i
 function wrapsRole(text) {
-  return roleStart.test(text) && !/[:;,.!?]/.test(text) && roleFragment.test(text.split(/[ -]/).at(-1))
+  const last = text.toLowerCase().split(' ').at(-1)
+  return roleStart.test(text) && !/[:;,.!?]/.test(text) &&
+    (roleFragment.test(last) || adjectives.has(last) || isFormat(last))
 }
 
 function classify(line, blocks, previous, inContext) {
-  const marker = line.match(/^(?:(?:[-*+•]|(\d+)[.)]|(#{1,6}))(?: +|$))+/)
+  const marker = line.match(markers)
   const text = line.slice(marker?.[0].length ?? 0)
   const syntax = fold(text)
   const row = { text, syntax, blocks, value: text, literal: line }
@@ -131,6 +180,9 @@ function classify(line, blocks, previous, inContext) {
   if (label || key) {
     const value = text.slice(start + (key?.[0].length ?? 0))
     return { ...row, kind: label ? 'example' : 'field', label: label?.[1], field: key?.[1].toLowerCase(), value }
+  }
+  if (previous?.section === 'task' && !previous.value && requestLead.test(syntax)) {
+    return { ...row, kind: 'heading', section: 'task', value: text }
   }
   const title = syntax.match(heading) ?? syntax.match(/^\[([^\]]+)\] */)
   const name = title?.[1].trim().toLowerCase()
@@ -145,6 +197,7 @@ function classify(line, blocks, previous, inContext) {
     return { ...row, kind: 'heading', section: name === 'format' ? name : 'schema',
       value: title ? value : text.slice(intro.length).trim() }
   }
+  if (responseLead.test(syntax)) return { ...row, kind: 'directive' }
   const role = roleStart.test(syntax) || previous?.wrapRole && !reserved.test(name)
   if (title && !role) return { ...row, kind: 'heading', section: name, value,
     wrapRole: name === 'role' && wrapsRole(value) }
@@ -153,7 +206,7 @@ function classify(line, blocks, previous, inContext) {
   if (text === '\ufffc0\ufffc') return { ...row, kind: 'block', block: blocks[0] }
   if (/^(?:success means|done when|a good answer)$/i.test(syntax)) return { ...row, kind: 'heading', section: 'success', value: '' }
   const question = syntax.includes('?') && !syntax.startsWith('<')
-  const check = selfCheck.test(syntax.replace(polite, ''))
+  const check = isCheck(syntax)
   const kind = check ? 'check' : question || isDirective(syntax) ? 'directive' : 'plain'
   return { ...row, kind, question, wrapRole: wrapsRole(syntax) }
 }
@@ -162,99 +215,91 @@ function answered(row) {
   return row.kind === 'directive' && row.question && !isDirective(row.syntax) && /\? +\S/.test(row.value)
 }
 
-// Find dedicated outputs first. A new pair starts a different example.
-function pairFields(list) {
-  let output
-  let input = false
-  for (let i = list.length - 1; i >= 0; i--) {
-    const row = list[i]
-    if (row.field === 'output') {
-      output = i
-      input = false
-    }
-    if (row.field === 'input') {
-      row.output = output
-      input = true
-    }
-    if (row.kind === 'example' && input) output = undefined
-  }
-}
-
-function addField(sample, row) {
-  const { field, value } = row
-  const content = text => visible(expand(row, text))
-  sample.field = field
-  const split = field === 'input' && row.output == null && fold(value).match(/(?:^|\s)output *: */i)
-  if (split) {
-    sample.input = content(value.slice(0, split.index))
-    sample.field = 'output'
-    sample.output = content(value.slice(split.index + split[0].length))
-  } else {
-    sample[field] = content(value)
-  }
-  sample.pending = !sample[sample.field] || value.endsWith(':')
-}
+// These uses of "output:" are prose inside the Input, not a second label.
+const proseOutput = /\b(?:expected|desired|the|literal) output *:/i
+const inlineOutput = /(?:^| )(?<!\b(?:expected|desired|the|literal) )output *: */i
 
 function complete(sample) {
   return sample.field ? sample.input && sample.output : sample.body
 }
 
 function examples(list, inContext = false) {
-  pairFields(list)
   const samples = []
   let sample
-  let blank = false
-  for (let i = 0; i < list.length; i++) {
-    const row = list[i]
+  for (const [i, row] of list.entries()) {
     const { kind, field, value } = row
     if (kind === 'blank') {
-      blank = true
+      if (sample?.field === 'output' && sample.output) sample = null
       continue
     }
-    const gap = blank
-    blank = false
-    // Until the paired output even apparent headings and requests are input.
-    if (!inContext && sample?.field === 'input' && sample.until == null &&
-        (kind === 'example' || kind === 'rule' || kind === 'block' && sample.block)) sample = null
-    if (sample?.field === 'input' && (sample.until == null || i < sample.until)) {
+    if (kind === 'example' || field) {
+      const interrupted = sample?.field === 'input' && kind === 'example'
+      // A label starts fresh. Only the current Input can take an Output.
+      const paired = field === 'output' && sample?.field === 'input'
+      const first = field === 'input' && sample && !sample.field && !sample.standalone
+      if (kind === 'example' || !paired && !first) {
+        sample = { label: row.label }
+        samples.push(sample)
+      }
+      row.sample = sample
+      const content = text => visible(expand(row, text))
+      sample.field = field
+      if (!field) {
+        const syntax = fold(value)
+        sample.standalone = /\? +\S.+[.!?]$/.test(value)
+        sample.body = content(value) && (sample.standalone || !isDirective(syntax) && !isCheck(syntax))
+        // An interrupted Input cannot supply context through a second label.
+        sample.pending = interrupted || !value || value.endsWith(':')
+        continue
+      }
+      const split = field === 'input' && fold(value).match(inlineOutput)
+      if (split) {
+        sample.input = content(value.slice(0, split.index))
+        const output = value.slice(split.index + split[0].length)
+        sample.output = content(output)
+        if (output) sample = null
+        else {
+          sample.field = 'output'
+          sample.pending = true
+        }
+      } else {
+        sample[field] = content(value)
+        sample.pending = !sample[field] || value.endsWith(':')
+      }
+      continue
+    }
+    if (!sample) continue
+    if (sample.field === 'input' && kind !== 'rule' && !(row.block && sample.block)) {
+      if (kind === 'heading' && !proseOutput.test(row.syntax) &&
+          !(value === '' && !reserved.test(row.section) && isDirective(row.syntax))) {
+        // An empty field cannot use a heading as data or pair across it.
+        if (!sample.input) row.sample = sample
+        sample = null
+        continue
+      }
       sample.block ||= row.block
       sample.input ||= visible(expand(row, row.literal))
       row.sample = sample
       continue
     }
-    if (kind === 'example' || field) {
-      if (kind === 'example' || !sample || sample.standalone) {
-        sample = { label: row.label }
-        samples.push(sample)
-      }
+    // A complete numbered rule section can resume outside opaque field data.
+    const rules = row.number === 1 && list[i + 1]?.number === 2 && list[i + 2]?.number === 3
+    const explicit = sample.pending && !/^(?:think step|reason step|success means|done when)\b/i.test(row.syntax)
+    const paragraph = !inContext && !rules && !row.question && ['plain', 'directive', 'rule'].includes(kind)
+    if (sample.field === 'output' && !responseLead.test(row.syntax) && (explicit || paragraph)) {
       row.sample = sample
-      if (field) {
-        addField(sample, row)
-        sample.until = row.output
-      } else {
-        sample.body = visible(expand(row, value))
-        // A complete one-line question and answer needs no following fields.
-        sample.standalone = sample.body && /\? +\S.+[.!?]$/.test(value)
-        sample.pending = !value || value.endsWith(':')
+      if (kind !== 'heading') sample.output ||= visible(expand(row, row.literal))
+      if (kind === 'block') {
+        sample = null
+        continue
       }
-      continue
-    }
-    if (!sample) continue
-    // A directive cannot supply a missing example body. Explicit fields
-    // may contain imperative text, but a heading cannot fill an empty field.
-    if (sample.pending && kind !== 'check' && (kind !== 'heading' || sample.field)) {
-      row.sample = sample
-      if (sample.field && kind !== 'heading') sample.output ||= visible(expand(row, row.literal))
-      // An answered question ("Deadline looming? Set a timer.") is demonstration prose.
-      else if (inContext || kind === 'plain' || kind === 'block' || answered(row)) sample.body ||= visible(expand(row, value))
       sample.pending = value.endsWith(':')
       continue
     }
-    // Prose in an output paragraph is still demonstration, even if imperative.
-    const rules = row.number === 1 && list[i + 1]?.number === 2 && list[i + 2]?.number === 3
-    if (!inContext && !gap && sample.field === 'output' && !rules &&
-        (kind === 'plain' || kind === 'rule' || kind === 'directive' && !row.question)) {
+    if (!sample.field && sample.pending && kind !== 'check' && kind !== 'heading') {
       row.sample = sample
+      if (inContext || kind === 'plain' || kind === 'block' || answered(row)) sample.body ||= visible(expand(row, value))
+      sample.pending = value.endsWith(':')
       continue
     }
     sample = null
@@ -276,11 +321,13 @@ function ownValues(list) {
     if (pending && !row.sample && ['plain', 'directive', 'check', 'block'].includes(row.kind)) {
       pending.next = row
       row.owner = true
+      if (pending.kind === 'heading' && row.value.endsWith(':')) continue
     }
     pending = null
     if (row.sample || row.owner) continue
     if (row.kind === 'heading' && (!row.value || row.value.endsWith(':') ||
-        row.section === 'format' && schemaLead.test(row.value))) pending = row
+        row.section === 'format' && schemaLead.test(row.value) ||
+        row.section === 'task' && fold(row.value).replace(requestLead, '') === '')) pending = row
     if (row.kind === 'rule' && /^(?:use|include|return|provide)$/i.test(row.syntax)) pending = row
   }
 }
@@ -311,38 +358,71 @@ function contextText(content) {
 }
 
 const formats = new Set('list table json xml csv markdown paragraph sentence bullet format object item schema array column row point file document chart outline code block section heading headline'.split(' '))
+const adjectives = new Set('numbered bulleted bullet markdown json csv short simple two-column plain ordered unordered'.split(' '))
+const agents = new Set(('editor designer writer maker analyst developer engineer builder expert specialist consultant ' +
+  'reviewer author architect manager').split(' '))
 const modifier = /^(?:with|of|only|in|for|containing|using|and|if|please|kindly|thanks|without|that|which|to|as|from|at|by)$/i
+function isFormat(noun) {
+  return noun && (formats.has(noun.replace(/s$/, '')) || noun === 'summary' || noun === 'summaries')
+}
+
 function hasRole(text) {
   const roles = /(?:\b(?:you are|act as)\s+(?:an?\s+)?|(?:^|[.!?\n]) *(?:please +)?as an?\s+)(\p{L}[^:;,.!?]*)/giu
   for (const match of text.matchAll(roles)) {
+    const words = fold(match[1]).toLowerCase().match(/two-column|[\p{L}\p{N}]+/gu)
+    let i = 0
+    while (adjectives.has(words[i])) i++
+    // JSON, CSV, Markdown and bullet can themselves be the format noun.
+    const head = isFormat(words[i]) ? i : i - 1
+    if (isFormat(words[head])) {
+      if (agents.has(words[head + 1])) return true
+      continue
+    }
     let noun
-    for (const word of match[1].toLowerCase().split(/[\s-]+/)) {
+    for (const word of words) {
       if (modifier.test(word)) break
       if (word) noun = word
     }
-    if (noun && !formats.has(noun.replace(/s$/, ''))) return true
+    if (noun && !isFormat(noun)) return true
   }
   return false
 }
 
-// Quotes protect sentence breaks and conjunctions inside the quoted material.
+const requestLead = /^(?:(?:(?:please )?do the following|here is the task|your task|the task is) *: *|(?:your task is to|i need you to|make sure (?:you|to)|be sure to)\b *)/i
+const transitions = /^(?:(?:also|then|and|finally|lastly|afterwards|after that|next|plus|additionally|please)\b[, ]*)+/i
+
+function isCheck(text) {
+  return selfCheck.test(text.replace(transitions, '').replace(polite, '').replace(transitions, ''))
+}
+
 function requestText(row) {
-  const source = row.next ?? row
-  const text = expand(source, source.value, block => {
+  // A wrapped check still owns its object. Only a request lead-in may hand
+  // its following line to the scorer as a standalone request.
+  const source = row.next && !fold(row.value).replace(requestLead, '') ? row.next : row
+  let text = expand(source, source.value, block => {
     if (block.multiline || block.tag === 'example') return '\ufffc'
     if (source.value === '\ufffc0\ufffc' || inlineTag.test(block.tag)) return block.content
     return '\ufffc'
   })
-  const syntax = fold(text).replace(/"[^"]*"|“[^”]*”|‘[^’]*’|(?<!\w)'[^']*'/g, s => 'x'.repeat(s.length))
-  const tail = syntax.search(/\ufffc|#{1,6} |\b(?:notes?|role|audience|format|verify|reasoning|success|task|input|output|ex(?:ample|\.)? *#? *\d+) *:|\b\d+[.)] +|\bsuccess means\b/i)
-  const end = tail < 0 ? syntax.length : tail
+  // Quoted objects are data, including when set off by a comma.
+  text = text.replace(/"(?:\\.|[^"\\])*"|“[^”]*”|‘[^’]*’|(?<!\w)'[^']*'/g, '""')
+  let syntax = fold(text)
+  // Only the first clause may introduce a request with "make sure you/to".
+  const intro = syntax.match(polite)[0]
+  const lead = syntax.slice(intro.length).match(requestLead)
+  if (lead && (row.section === 'task' || intro)) {
+    const offset = intro.length + lead[0].length
+    text = text.slice(offset)
+    syntax = syntax.slice(offset)
+  }
+  const tail = syntax.search(/\ufffc|#{1,6} |\[\w+\]|\b(?:notes?|role|audience|format|verify|reasoning|success|task|input|output|ex(?:ample|\.)? *#? *\d+) *:|\b\d+[.)] +|\bsuccess means\b/i)
   const parts = []
   let prefix = ''
   let start = 0
-  let checking = false
   let omitted = false
-  const separators = /[.!?;]+ *|,? +(?:(?:and +)?then|and) +|, +|$/gi
-  for (const match of syntax.slice(0, end).matchAll(separators)) {
+  let checking = false
+  const separators = /[.!?;]+ *|,? +(?:(?:and +)?then|also|and) +|, +|$/gi
+  for (const match of syntax.slice(0, tail < 0 ? undefined : tail).matchAll(separators)) {
     const join = match[0]
     const sentence = /^[.!?;]/.test(join)
     const stop = match.index + (sentence ? join.length : 0)
@@ -351,21 +431,21 @@ function requestText(row) {
       omitted = true
       break
     }
-    const check = selfCheck.test(clause.replace(polite, ''))
-    if (check || checking && !isDirective(clause)) {
-      checking = true
+    // A comma or plain "and" can continue a check's object. An explicit
+    // transition or a fresh imperative starts another clause.
+    if (isCheck(clause) || checking && !isDirective(clause) ||
+        transitions.test(clause) && !clause.replace(transitions, '')) {
       omitted = true
       prefix = ' '
-    } else if (visible(text.slice(start, stop))) {
-      parts.push(prefix + text.slice(start, stop))
-      prefix = sentence ? '' : text.slice(stop, stop + join.length)
+      checking = !sentence && !/\b(?:then|also)\b/i.test(join)
+    } else if (visible(text.slice(start, stop)) || clause.includes('""')) {
+      parts.push(prefix + text.slice(start, stop).trim())
+      prefix = sentence ? ' ' : join
       checking = false
     }
-    if (sentence) checking = false
     start = match.index + join.length
   }
   const task = parts.join('').trim()
-  // An empty explicit task invalidates a previous one. A check is not a new task.
   if (task) return task
   if (omitted || tail === 0 && !syntax.startsWith('\ufffc')) return null
   return ''
@@ -374,7 +454,9 @@ function requestText(row) {
 function formatValue(row) {
   const value = expand(row, row.value)
   if (row.blocks.some(block => !inlineTag.test(block.tag)) || value.includes('{')) return hasObject(value)
-  if (row.kind === 'directive') return value.toLowerCase().split(/\W+/).some(word => formats.has(word.replace(/s$/, '')))
+  if (row.kind === 'directive' || /^(?:just|please|kindly|never)\b/i.test(value)) {
+    return value.toLowerCase().split(/\W+/).some(word => formats.has(word.replace(/s$/, '')))
+  }
   return visible(value)
 }
 
