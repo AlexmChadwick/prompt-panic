@@ -38,8 +38,8 @@ for (const mode of ['hard', 'veryhard']) {
 
 hard('limit', /You must reply in 3 sentences\./,
   ['must', 'NEVER', 'Do Not', '5 words', '1 bullet', '3 items', '4 lines', '2 sentences', '5 paragraphs',
-    '6 steps', '70 characters', '8 minutes'].map(s => s + ' JSON'),
-  ['JSON', 'mustard JSON', 'nevermind JSON', 'do nothing JSON', '5 hours JSON', 'words JSON', 'five steps JSON'])
+    '6 steps', '70 characters', '8 minutes', '5 hours'].map(s => s + ' JSON'),
+  ['JSON', 'mustard JSON', 'nevermind JSON', 'do nothing JSON', 'words JSON', 'five steps JSON'])
 hard('format', /in 3 sentences\./,
   ['JSON', 'a TABLE', 'in a bulleted list', 'numbered list', '2 sentences', '1 sentence', 'in\r\nJson'],
   ['stable', 'in a list', 'XML', 'three sentences', 'numbered steps', 'bulleted notes', '2 paragraphs'])

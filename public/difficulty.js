@@ -18,44 +18,40 @@ export function normalizePrompt(text, difficulty, limit = Infinity) {
     .join('\n').trim()
 }
 
-function requirement(label, sourceKey, test, detail = label) {
-  return { label, sourceKey, test, detail }
+function requirement(label, sourceKey, test) {
+  return { label, detail: label, sourceKey, test }
 }
 
-const role = requirement('“you are”, “act as” or “role:” + text', 'openai', p => p.role,
-  'start a line with “you are”, “act as” or “role:” and add text.')
-const limitWords = keyword(/must|never|do not|\p{Nd}+ (?:word|bullet|item|line|sentence|paragraph|step|character|minute)s?/u)
+const role = requirement('Start a line with “you are”, “act as” or “role:” and add text on that line.', 'openai', p => p.role)
+const limitWords = keyword(/must|never|do not|\p{Nd}+ \p{L}[\p{L}\p{M}]*/u)
 const formatWords = keyword(/json|table|(?:bulleted|numbered) list|\p{Nd}+ sentences?/u)
 const hard = [
   role,
-  requirement('“must”, “never”, “do not” or a number + unit', 'google',
-    p => limitWords.test(p.instructions),
-    'use “must”, “never”, “do not” or a number and unit like “5 words”.'),
-  requirement('json, table, bulleted or numbered list, or a sentence count', 'google',
-    p => formatWords.test(p.instructions),
-    'mention json, a table, a bulleted or numbered list, or a number of sentences.'),
-  requirement('“step by step” or “success means”', 'survey',
-    p => p.reasoning || p.successPhrase)
+  requirement('Use “must”, “never”, “do not” or decimal digits, a space and a word, like “3 hours”.',
+    'google', p => limitWords.test(p.instructions)),
+  requirement('Use “json”, “table”, “bulleted list”, “numbered list” or decimal digits, a space and “sentence” or “sentences”.',
+    'google', p => formatWords.test(p.instructions)),
+  requirement('Use “step by step” or “success means”.', 'survey', p => p.reasoning || p.successPhrase)
 ]
 
 const { count, target } = words(220)
 const veryHard = [
   role,
-  requirement('“audience:” + text', 'bsharat', p => p.audience, 'start a line with “audience:” and add text.'),
-  requirement('<context>text</context>', 'openai', p => p.context, 'put text between <context> and the next </context> anywhere in the prompt.'),
-  requirement('1, 2, 3 in order, one per line', 'google', p => p.rules, 'start lines with 1, 2, 3 in order. use “1. text” or “1) text” with a space.'),
-  requirement('“format:” + text or fenced json with 2+ keys', 'google', p => p.format,
-    'start a line with “format:” and text, or add a ``` or ```json fence, outside examples, whose content is one json object with 2+ keys.'),
-  requirement('example 1: and example 2:', 'brown', p => p.examples,
-    'give example 1 and example 2, each with text on its heading line or with a filled input: then output:.'),
-  requirement('“step by step”', 'kojima', p => p.reasoning),
-  requirement('“success means” + text', 'overview', p => p.success, 'use “success means” followed by text on the same line.'),
-  requirement('“double-check”, “double check”, “verify” or “check your answer”', 'madaan', p => p.verify),
-  requirement('end with “task:” + text or ?', 'anthropic', p => p.task,
-    'finish with a “task:” section with text, or end the last nonempty line outside examples with “?”.'),
+  requirement('Start a line with “audience:” and add text on that line.', 'bsharat', p => p.audience),
+  requirement('Put text between <context> and the next </context> anywhere in the prompt.', 'openai', p => p.context),
+  requirement('Start lines with 1, 2, 3 in order. Follow each number with a dot or closing parenthesis, a space and text, like “1. Go” or “2) Stop”.',
+    'google', p => p.rules),
+  requirement('Outside examples, start a line with “format:” and text, or fence one JSON object with at least two distinct keys. Open with 3+ backticks and an optional label. Only an empty label or “json” counts after trimming, ignoring case. Close every fence with at least as many backticks as its opener, alone on a line. An unclosed fence runs to the end.',
+    'google', p => p.format),
+  requirement('Give examples 1 and 2. Start each with “Example N:”, “Ex N:” or “Ex. N:”, optionally after a list marker. With no “input:” or “output:” labels, put text on the heading line. With either label, give a filled “input:” followed by a filled “output:”. A field label starts the body or follows whitespace.',
+    'brown', p => p.examples),
+  requirement('Use “step by step”.', 'kojima', p => p.reasoning),
+  requirement('Use “success means” followed by text on the same line.', 'overview', p => p.success),
+  requirement('Use “double-check”, “double check”, “verify” or “check your answer”.', 'madaan', p => p.verify),
+  requirement('End the last nonempty line outside examples with “?” or finish with a “task:” section containing text. The section ends at the next numbered step, example or line starting with <context>, “role:”, “audience:”, “format:”, “rules:”, “notes:”, “task:”, “success:” or “context:”.',
+    'anthropic', p => p.task),
   {
-    ...requirement('90 to 220 words', 'google', p => p.words >= 90 && p.words <= target,
-      'use 90 to 220 words. spaces and line breaks separate words.'),
+    ...requirement('Use 90 to 220 words. Spaces and line breaks separate words.', 'google', p => p.words >= 90 && p.words <= target),
     count: (text, model) => model?.words ?? count(normalizePrompt(text, 'veryhard')), target
   }
 ]
@@ -79,8 +75,8 @@ export function withDifficulty(round, difficulty = 'classic') {
   const mission = { ...round, difficulty, limit: very ? 2000 : 700, bonus: very ? 15 : 5 }
   mission.rules = [
     ...(very ? veryHard : hard),
-    requirement('mission 65+ · scored like classic', 'anthropic', p => p.result.relevance >= 65,
-      'score at least 65 for mission relevance.')
+    requirement('Score at least 65 for mission relevance. Classic’s judge reads the whole normalized prompt. U+3164 is removed and U+2800 becomes a space.',
+      'anthropic', p => p.result.relevance >= 65)
   ].map(({ test, ...rule }) => ({
     ...rule, check: (text, model = evaluatePrompt(mission, text)) => test(model)
   }))

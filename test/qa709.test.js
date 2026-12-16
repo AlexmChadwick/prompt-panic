@@ -196,8 +196,9 @@ very('F10 compact rule', 'task', 'Task: yes\n1.After')
 very('F13 literal fields', 'context', '<context>\nInput:\nOutput:\n</context>')
 very('F13 opaque context', 'context', 'Notes: "<context>secretary</context>"')
 hardBlock('F13 example labels stay outside instructions', '<context>\nExample 1: must JSON step by step\n</context>', missingHard)
-very('F14 empty', 'rules', '1.P\n2.\n3.Z', false)
-very('F14 order', 'rules', '1.P\n3.Z\n2.Y', false)
+very('F14 spaced', 'rules', '1. P\n2. Y\n3. Z')
+very('F14 empty', 'rules', '1. P\n2. \n3. Z', false)
+very('F14 order', 'rules', '1. P\n3. Z\n2. Y', false)
 hardBlock('F14 compact boundary', 'Example 1: Input: x\n1.must JSON step by step', missingHard)
 
 const keys = {

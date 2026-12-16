@@ -1,3 +1,14 @@
+// Both pointer activation and Enter on an anchor dispatch a click.
+export function followCitation(event) {
+  event.preventDefault()
+  const cite = event.currentTarget
+  const dialog = cite.closest('dialog')
+  const item = dialog.querySelector(cite.hash)
+  const bar = dialog.querySelector('.bar')
+  dialog.scrollTop += item.getBoundingClientRect().top - bar.getBoundingClientRect().bottom
+  item.querySelector('a').focus({ preventScroll: true })
+}
+
 // The guides have no publication year in the supplied reading list.
 export const sources = {
   openai: ['OpenAI', null, 'Prompt engineering',

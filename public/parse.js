@@ -56,7 +56,6 @@ export function parsePrompt(text) {
     const start = line.match(example)
     if (start) {
       task = undefined
-      fence = undefined
       const body = [line.slice(start[0].length)]
       while (lines[i + 1] && !example.test(lines[i + 1])) body.push(lines[++i])
       if (completeExample(body)) examples.add(start[1])
@@ -65,12 +64,17 @@ export function parsePrompt(text) {
     if (!line) continue
     top.push(line)
 
-    if (line.startsWith('```')) {
-      if (fence === undefined) fence = i
-      else {
-        if (/^```(?:json)?$/i.test(lines[fence])) json ||= isFormatObject(lines.slice(fence + 1, i).join('\n'))
+    // A closing fence is a line of backticks at least as long as the opener, plus optional spaces.
+    if (fence) {
+      const close = line.match(/^`+(?= *$)/)
+      if (close && close[0].length >= fence.marker.length) {
+        if (fence.eligible) json ||= isFormatObject(lines.slice(fence.start, i).join('\n'))
         fence = undefined
       }
+    } else if (line.startsWith('```')) {
+      const marker = line.match(/^`+/)[0]
+      const info = line.slice(marker.length).trim().toLowerCase()
+      fence = { marker, start: i + 1, eligible: !info || info === 'json' }
     }
 
     const rule = line.match(numbered)

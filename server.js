@@ -67,7 +67,7 @@ async function submission(req) {
   const { prompts } = body ?? {}
   const name = typeof body?.name === 'string' ? body.name.trim().normalize('NFC') : ''
   if (!/^[\p{L}\p{N} _-]{1,16}$/u.test(name) || !/[\p{L}\p{N}]/u.test(name)) {
-    throw new RequestError(400, 'Use 1–16 letters, numbers, spaces, hyphens or underscores. Include a letter or number.')
+    throw new RequestError(400, 'Use 1-16 letters, numbers, spaces, hyphens or underscores. Include a letter or number.')
   }
   if (!Array.isArray(prompts) || prompts.length !== 5 ||
       prompts.some(p => typeof p !== 'string' || !p.trim())) {

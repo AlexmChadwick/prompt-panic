@@ -140,7 +140,7 @@ const object = '{"p":3,"q":4}'
 const fence = (body, open = '```json', close = '```') => [open, body, close].join('\n')
 for (const [name, value, valid] of [
   ['object', fence(object), true], ['no language', fence(object, '```'), true],
-  ['closing suffix', fence(object, '```JSON', '``` end'), true],
+  ['closing suffix', fence(object, '```JSON', '``` end'), false],
   ['nested values', fence('{"a":[],\n\n"b":{"c":null}}'), true],
   ['label with digit', 'Format: ٣', true], ['label without text', 'Format: ...', false],
   ['array', fence('[' + object + ']'), false], ['null', fence('null'), false],
@@ -148,7 +148,7 @@ for (const [name, value, valid] of [
   ['duplicate', fence('{"a":1,"\\u0061":2}'), false], ['invalid', fence('{"p":1,"q":}'), false],
   ['two objects', fence(object + '\n' + object), false], ['prose', fence('Use ' + object), false],
   ['array outside', '[ ' + object + ' ]', false], ['attribute', "<i title='" + object + "'></i>", false],
-  ['other language', fence(object, '```js'), false], ['space before json', fence(object, '``` json'), false],
+  ['other language', fence(object, '```js'), false], ['space before json', fence(object, '``` json'), true],
   ['extra ticks', fence(object, '````'), false], ['no closing', fence(object, '```', ''), false],
   ['valid after another language', fence('hello', '```text') + '\n' + fence(object), true],
   ['valid after invalid json', fence('null') + '\n' + fence(object), true],

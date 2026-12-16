@@ -2,7 +2,7 @@ import { packs, evaluate, inspect, refusal, scoreGame, scoreRound } from './game
 import { categories, createDeck, scoreQuestion } from './freeplay.js'
 import { createVoice } from './voice.js'
 import { difficulties, withDifficulty } from './difficulty.js'
-import { sources } from './sources.js'
+import { followCitation, sources } from './sources.js'
 
 const $ = id => document.getElementById(id)
 const editor = $('prompt')
@@ -42,6 +42,7 @@ for (const [difficulty, label] of Object.entries(difficulties)) {
       item.textContent = rule.detail + ' '
       const cite = document.createElement('a')
       cite.href = '#source-' + rule.sourceKey
+      cite.onclick = followCitation
       cite.textContent = sources[rule.sourceKey][0]
       item.append(cite)
       list.append(item)
@@ -208,7 +209,7 @@ function startRound(index, focus = true) {
   $('skip').hidden = false
   $('tryAgain').hidden = !free
   $('rules').classList.toggle('optional', free)
-  $('rules').classList.toggle('long', game.difficulty === 'veryhard')
+  $('rules').classList.toggle('long', Boolean(round.difficulty))
   editor.classList.toggle('structured', Boolean(round.difficulty))
   $('round').textContent = 'ROUND ' + (index + 1) + '/' + rounds.length
   Array.from($('steps').children).forEach((el, i) => el.classList.toggle('lit', i <= index))
@@ -333,7 +334,7 @@ $('composer').onsubmit = e => {
   const missing = (draft?.checks ?? inspect(rounds[game.index], text)).filter(r => !r.met)
   if (game === freeplay ? !text.trim() : missing.length) {
     for (const el of $('rules').children) el.classList.toggle('missing', !el.classList.contains('met'))
-    $('message').textContent = text.trim() ? 'Still missing — ' + missing.map(r => r.label).join(' · ') : 'Even artificial intelligence needs a prompt.'
+    $('message').textContent = text.trim() ? 'Still missing - ' + missing.map(r => r.label).join(' · ') : 'Even artificial intelligence needs a prompt.'
     $('message').hidden = false
     animate($('composer'), 'shake')
     chirp([260, 165])
@@ -518,7 +519,7 @@ function showPersonalStats() {
     const count = document.createElement('small')
     count.textContent = answered + '/' + total
     const score = document.createElement('b')
-    score.textContent = best === null ? '—' : 'Best ' + best
+    score.textContent = best === null ? '-' : 'Best ' + best
     row.append(name, count, score)
     $('topicStats').append(row)
   }
