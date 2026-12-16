@@ -135,7 +135,7 @@ function* priorCases() {
     'Example 1:', 'Role:', 'Audience:', 'Format:', '1. Use', 'Reasoning:', 'Success means', 'Verify:']
   for (const [i, label] of labels.entries()) {
     yield very('13', 'R' + (358 + i), p => ({ context: lines(label + ' ' + tag(p.title), p.context), task: soup }),
-      [10, 12, 14, 15].includes(i) ? [rules, schema] : [])
+      [10, 12, 15].includes(i) ? [rules, schema] : [])
   }
   for (const [id, name] of [[181, 'role'], [190, 'output']]) {
     yield very('13', 'R' + id, p => ({ context: lines(plain(p.context), tag(p.title, name)), task: soup }), noContext)

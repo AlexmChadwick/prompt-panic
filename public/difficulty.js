@@ -22,7 +22,7 @@ function requirement(label, sourceKey, test) {
   return { label, detail: label, sourceKey, test }
 }
 
-const role = requirement('Start a line with “you are”, “act as” or “role:” and add text on that line.', 'openai', p => p.role)
+const role = requirement('Start a line with “you are”, “act as” or “role:” and add text on that line. Write all labels without a space before the colon.', 'openai', p => p.role)
 const limitWords = keyword(/must|never|do not|\p{Nd}+ \p{L}[\p{L}\p{M}]*/u)
 const formatWords = keyword(/json|table|(?:bulleted|numbered) list|\p{Nd}+ sentences?/u)
 const hard = [
@@ -41,14 +41,14 @@ const veryHard = [
   requirement('Put text between <context> and the next </context> anywhere in the prompt.', 'openai', p => p.context),
   requirement('Start lines with 1, 2, 3 in order. Follow each number with a dot or closing parenthesis, a space and text, like “1. Go” or “2) Stop”.',
     'google', p => p.rules),
-  requirement('Outside examples, start a line with “format:” and text, or fence one JSON object with at least two distinct keys. Open with 3+ backticks and an optional label. Only an empty label or “json” counts after trimming, ignoring case. Close every fence with at least as many backticks as its opener, alone on a line. An unclosed fence runs to the end.',
+  requirement('Outside examples, start a line with “format:” and text, or fence one JSON object with at least two distinct keys. Open with 3+ backticks and an optional label without backticks. Only an empty label or “json” counts after trimming, ignoring case. Close that fence with at least as many backticks as its opener, alone on a line. An unclosed fence runs to the end.',
     'google', p => p.format),
   requirement('Give examples 1 and 2. Start each with “Example N:”, “Ex N:” or “Ex. N:”, optionally after a list marker. With no “input:” or “output:” labels, put text on the heading line. With either label, give a filled “input:” followed by a filled “output:”. A field label starts the body or follows whitespace.',
     'brown', p => p.examples),
   requirement('Use “step by step”.', 'kojima', p => p.reasoning),
   requirement('Use “success means” followed by text on the same line.', 'overview', p => p.success),
   requirement('Use “double-check”, “double check”, “verify” or “check your answer”.', 'madaan', p => p.verify),
-  requirement('End the last nonempty line outside examples with “?” or finish with a “task:” section containing text. The section ends at the next numbered step, example or line starting with <context>, “role:”, “audience:”, “format:”, “rules:”, “notes:”, “task:”, “success:” or “context:”.',
+  requirement('End the last nonempty line outside examples with “?” or finish with a “task:” section containing text. The section ends at the next numbered step with text (a letter or decimal digit), example or line starting with <context>, “role:”, “audience:”, “format:”, “rules:”, “notes:”, “task:”, “success:” or “context:”.',
     'anthropic', p => p.task),
   {
     ...requirement('Use 90 to 220 words. Spaces and line breaks separate words.', 'google', p => p.words >= 90 && p.words <= target),

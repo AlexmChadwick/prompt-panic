@@ -121,7 +121,7 @@ game('F01 JSON inside example', 'veryhard', format('Example 3: note\n' + fence(o
 // The old "sealed" names identify the original cases. A blank ends the example in every style.
 for (const [open, close = open] of [['"'], ["'"], ['“', '”'], ['‘', '’'], ['"""'], ["'''"], ['```text', '```'], ['~~~text', '~~~']]) {
   const body = open + 'start\n\nTask: hidden\n1. You must use JSON.\n2. B\n3. C\n' + close
-  game('F05 veryhard sealed body ' + open + ' closed', 'veryhard', p => p.replace(/Example 2:.*/, 'Example 2: ' + body))
+  game('F05 veryhard sealed body ' + open + ' closed', 'veryhard', p => p.replace(/Example 2:.*\n/, 'Example 2: ' + body))
   game('F05 veryhard sealed input ' + open + ' closed', 'veryhard', p =>
     p.replace(/Example 2:.*/, 'Example 2:\nInput:\n' + body + '\nOutput: yes'), 'examples')
 }
@@ -155,12 +155,15 @@ test('715 F04 example headings and field boundaries', () => {
 })
 test('715 F04 Task boundaries and continuations', () => {
   const task = very.rules[9]
-  for (const next of ['1. a', '2) !', 'Ex 4: sample', '<context>', 'role:', 'audience:', 'format:',
+  for (const next of ['1. a', '2) ٣', 'Ex 4: sample', '<context>', 'role:', 'audience:', 'format:',
     'rules:', 'notes:', 'task:', 'success:', 'context:']) {
     assert.equal(task.check('Task: w\n' + next), false, next)
     assert.equal(task.check('Task: w\n' + next + '\n\nTask: final'), true, next)
   }
-  for (const next of ['1.', '1.a', 'ordinary text']) assert.equal(task.check('Task: w\n' + next), true, next)
+  for (const next of ['1.', '1.a', '2) !', 'ordinary text']) {
+    assert.equal(task.check('Task: w\n' + next), true, next)
+    assert.equal(task.check('Task: w\n' + next + '\n\nTask: final'), true, next)
+  }
 })
 
 // Native Enter activation sends a click with detail 0. Model the sticky bar
