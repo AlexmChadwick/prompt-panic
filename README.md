@@ -34,13 +34,13 @@ You have 2,000 characters. Completing the checklist adds 15 points, capped at 10
 1. Start a line with “you are”, “act as” or “role:” and add text on that line. Write all labels without a space before the colon.
 2. Start a line with “audience:” and add text on that line.
 3. `Put text between <context> and the next </context> anywhere in the prompt.`
-4. Start lines with 1, 2, 3 in order. Follow each number with a dot or closing parenthesis, a space and text, like “1. Go” or “2) Stop”.
+4. Start lines with 1, 2, 3 (ASCII digits) in order. Follow each number with a dot or closing parenthesis, a space and text, like “1. Go” or “2) Stop”.
 5. Outside examples, start a line with “format:” and text, or fence one JSON object with at least two distinct keys. Open with 3+ backticks and an optional label without backticks. Only an empty label or “json” counts after trimming, ignoring case. Close that fence with at least as many backticks as its opener, alone on a line. An unclosed fence runs to the end.
 6. Give examples 1 and 2. Start each with “Example N:”, “Ex N:” or “Ex. N:”, optionally after a list marker. With no “input:” or “output:” labels, put text on the heading line. With either label, give a filled “input:” followed by a filled “output:”. A field label starts the body or follows whitespace.
 7. Use “step by step”.
 8. Use “success means” followed by text on the same line.
 9. Use “double-check”, “double check”, “verify” or “check your answer”.
-10. `End the last nonempty line outside examples with “?” or finish with a “task:” section containing text. The section ends at the next numbered step with text (a letter or decimal digit), example or line starting with <context>, “role:”, “audience:”, “format:”, “rules:”, “notes:”, “task:”, “success:” or “context:”.`
+10. `End the last nonempty line outside examples with “?” or finish with a “task:” section containing text. The section ends at the next numbered step (ASCII digits) with text (a letter or decimal digit), example or line starting with <context>, “role:”, “audience:”, “format:”, “rules:”, “notes:”, “task:”, “success:” or “context:”.`
 11. Use 90 to 220 words. Spaces and line breaks separate words.
 12. Score at least 65 for mission relevance. Classic’s judge reads the whole normalized prompt. U+3164 is removed and U+2800 becomes a space.
 

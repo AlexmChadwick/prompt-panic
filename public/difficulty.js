@@ -39,7 +39,7 @@ const veryHard = [
   role,
   requirement('Start a line with “audience:” and add text on that line.', 'bsharat', p => p.audience),
   requirement('Put text between <context> and the next </context> anywhere in the prompt.', 'openai', p => p.context),
-  requirement('Start lines with 1, 2, 3 in order. Follow each number with a dot or closing parenthesis, a space and text, like “1. Go” or “2) Stop”.',
+  requirement('Start lines with 1, 2, 3 (ASCII digits) in order. Follow each number with a dot or closing parenthesis, a space and text, like “1. Go” or “2) Stop”.',
     'google', p => p.rules),
   requirement('Outside examples, start a line with “format:” and text, or fence one JSON object with at least two distinct keys. Open with 3+ backticks and an optional label without backticks. Only an empty label or “json” counts after trimming, ignoring case. Close that fence with at least as many backticks as its opener, alone on a line. An unclosed fence runs to the end.',
     'google', p => p.format),
@@ -48,7 +48,7 @@ const veryHard = [
   requirement('Use “step by step”.', 'kojima', p => p.reasoning),
   requirement('Use “success means” followed by text on the same line.', 'overview', p => p.success),
   requirement('Use “double-check”, “double check”, “verify” or “check your answer”.', 'madaan', p => p.verify),
-  requirement('End the last nonempty line outside examples with “?” or finish with a “task:” section containing text. The section ends at the next numbered step with text (a letter or decimal digit), example or line starting with <context>, “role:”, “audience:”, “format:”, “rules:”, “notes:”, “task:”, “success:” or “context:”.',
+  requirement('End the last nonempty line outside examples with “?” or finish with a “task:” section containing text. The section ends at the next numbered step (ASCII digits) with text (a letter or decimal digit), example or line starting with <context>, “role:”, “audience:”, “format:”, “rules:”, “notes:”, “task:”, “success:” or “context:”.',
     'anthropic', p => p.task),
   {
     ...requirement('Use 90 to 220 words. Spaces and line breaks separate words.', 'google', p => p.words >= 90 && p.words <= target),
