@@ -11,7 +11,7 @@ import { createGameServer } from '../server.js'
 
 // Exercise the real JSON handler without binding a port. Each case has its own
 // server and scratch board. Clear the board between games, including retries.
-function leaderboard(t, difficulty, pack) {
+export function leaderboard(t, difficulty, pack = 'classic') {
   const dataDir = mkdtempSync(join(tmpdir(), 'prompt-variants-'))
   const server = createGameServer({ scoreGame, dataDir, packIds: [pack] })
   const db = new DatabaseSync(join(dataDir, 'leaderboard.sqlite'))
@@ -21,9 +21,10 @@ function leaderboard(t, difficulty, pack) {
     rmSync(dataDir, { recursive: true, force: true })
   })
   const saved = db.prepare('SELECT count(*) AS rows, max(score) AS score FROM scores')
-  return async prompts => {
+  return async (prompts, bytes) => {
     db.exec('DELETE FROM scores')
-    const body = JSON.stringify({ name: 'LocalQA', pack, difficulty, prompts })
+    let body = JSON.stringify({ name: 'LocalQA', pack, difficulty, prompts })
+    if (bytes) body += ' '.repeat(bytes - Buffer.byteLength(body))
     const req = Object.assign(Readable.from([Buffer.from(body)]), {
       method: 'POST', url: '/api/leaderboard', socket: { remoteAddress: '127.0.0.1' },
       headers: { 'content-type': 'application/json' }

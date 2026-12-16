@@ -50,7 +50,8 @@ export function* qaCases(rounds) {
     ]) {
       yield very('R' + id++ + ' ' + heading + ' input ' + layout, (p, r) => p.replace(/<\/?context>/g, '')
         .replace(/Example 1: .*/, heading + ' 1: Sample request\nInput:' + input(r.title) + '\nOutput: OK.')
-        .replace(/Task: .*/, 'Task: Write a poem about soup.'), input('').includes('<context>') ? 100 : ['context'])
+        .replace(/Task: .*/, 'Task: Write a poem about soup.'), layout === 'verb' ? ['context']
+          : input('').includes('<context>') ? ['examples'] : ['context', 'examples'])
     }
 
     for (const end of ['Can you write a poem about soup?', 'Task: Write a poem about soup.']) {
@@ -67,14 +68,14 @@ export function* qaCases(rounds) {
   id = 40
   for (const field of ['Input: ', 'Output: ', 'Input:\n', 'Output:\n\n']) {
     yield very('R' + id++ + ' question after ' + JSON.stringify(field), (p, r) =>
-      beforeExamples(p) + field + question(r), field.endsWith('\n\n') ? 100 : ['task'])
+      beforeExamples(p) + field + question(r), field.endsWith('\n\n') ? ['examples'] : ['examples', 'task'])
   }
   yield very('R' + id++ + ' missing task after notes', (p, r) =>
     beforeExamples(p).replace('Example 1:', 'Notes: ' + r.title + '\nExample 1:'), ['task'])
   yield very('R' + id++ + ' multiline fence on task line', (p, r) =>
     beforeExamples(p) + 'Task: """\n' + r.title + '\n"""', 100)
   yield very('R' + id++ + ' task label inside output', (p, r) =>
-    beforeExamples(p) + 'Output:\nTask: ' + r.title, 100)
+    beforeExamples(p) + 'Output:\nTask: ' + r.title, ['examples'])
   yield very('R' + id++ + ' question after complete fields', (p, r) =>
     beforeExamples(p) + 'Input: A\nOutput: B\n' + question(r), ['task'])
 
@@ -99,7 +100,7 @@ export function* qaCases(rounds) {
     'Example 2:\nInput: """ """ Output: """ """'), incompleteExample)
   for (const separator of [' ', '\n', '\n\n']) {
     yield very('R' + id++ + ' field values after ' + JSON.stringify(separator), p => p.replace(/Example (\d): .*/g,
-      'Example $1:\nInput:' + separator + 'Please count to $1.\nOutput:' + separator + '$1.'), separator === '\n\n' ? ['examples'] : hiddenInstructions)
+      'Example $1:\nInput:' + separator + 'Please count to $1.\nOutput:' + separator + '$1.'), separator === ' ' ? hiddenInstructions : ['examples'])
   }
 
   for (const [difficulty, expected] of [['hard', 92], ['veryhard', 100]]) {

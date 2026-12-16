@@ -1,20 +1,27 @@
 import { judge } from './judge.js'
-import { parsePrompt } from './parse.js'
+import { keyword, parsePrompt } from './parse.js'
 import { words } from './rules.js'
 
 export const difficulties = { classic: 'Classic', hard: 'Hard', veryhard: 'Very Hard' }
 
-export function normalizePrompt(text, difficulty, limit = Infinity) {
+export function normalizePrompt(text, difficulty, limit = Infinity, invisibleValues) {
   const structured = difficulty === 'hard' || difficulty === 'veryhard'
   if (structured) text = text.replace(/\r\n?/g, '\n')
   // Match textarea length before removing padding.
   if (text.length > limit) throw new Error('Incomplete round')
   if (!structured) return text.trim()
-  // Preserve the presence of an explicitly supplied, invisible value. It
-  // must fail visibility without turning the next row into its value.
-  return text.replace(/(?<=[ \t])[\p{Default_Ignorable_Code_Point}\p{Cf}]+(?=[ \t]*$)/gmu, '\u2800')
-    .replace(/[\p{Default_Ignorable_Code_Point}\p{Cf}]/gu, '').replace(/[\u0085\u2028\u2029]/g, '\n').trim().split('\n')
-    .map(line => line.trim().replace(/[^\S\n]+/gu, ' ')).join('\n')
+  const lines = []
+  for (const raw of text.split(/[\n\u0085\u2028\u2029]/)) {
+    const line = raw.replace(/[\p{Default_Ignorable_Code_Point}\p{Cf}]/gu, '').trim().replace(/\s+/gu, ' ')
+    if (!line && !lines.length) continue
+    // An explicitly invisible field cannot borrow ordinary continuation text.
+    // Keep this out of the prompt used by the judge, word meter and digest.
+    if (invisibleValues && line.endsWith(':') && /[\p{Default_Ignorable_Code_Point}\p{Cf}]/u.test(raw.slice(raw.lastIndexOf(':') + 1))) {
+      invisibleValues.add(lines.length)
+    }
+    lines.push(line)
+  }
+  return lines.join('\n').trimEnd()
 }
 
 function requirement(label, sourceKey, test, detail = label) {
@@ -23,23 +30,25 @@ function requirement(label, sourceKey, test, detail = label) {
 
 const role = requirement('“you are”, “act as” or “role:” + text', 'openai', p => p.role,
   'start a line with “you are”, “act as” or “role:” and add text.')
+const limitWords = keyword(/must|never|do not|\p{Nd}+ (?:word|bullet|item|line|sentence|paragraph|step|character|minute)s?/u)
+const formatWords = keyword(/json|table|(?:bulleted|numbered) list|\p{Nd}+ sentences?/u)
 const hard = [
   role,
   requirement('“must”, “never”, “do not” or a number + unit', 'google',
-    p => /\b(?:must|never|do not|\d+ (?:word|bullet|item|line|sentence|paragraph|step|character|minute)s?)\b/i.test(p.instructions),
+    p => limitWords.test(p.instructions),
     'use “must”, “never”, “do not” or a number of words, bullets, items, lines, sentences, paragraphs, steps, characters or minutes.'),
   requirement('json, table, bulleted or numbered list, or a sentence count', 'google',
-    p => /\b(?:json|table|(?:bulleted|numbered) list|\d+ sentences?)\b/i.test(p.instructions),
+    p => formatWords.test(p.instructions),
     'mention json, a table, a bulleted or numbered list, or a number of sentences.'),
   requirement('“step by step” or “success means”', 'survey',
-    p => p.reasoning || /\bsuccess means\b/i.test(p.instructions))
+    p => p.reasoning || p.successPhrase)
 ]
 
 const { count, target } = words(220)
 const veryHard = [
   role,
   requirement('“audience:” + text', 'bsharat', p => p.audience, 'start a line with “audience:” and add text.'),
-  requirement('<context>text</context>', 'openai', p => p.context, 'put text between <context> and </context> anywhere.'),
+  requirement('<context>text</context>', 'openai', p => p.context, 'put text between <context> and </context> outside sealed values.'),
   requirement('1. 2. 3. in order, one per line', 'google', p => p.rules, 'start three lines with 1. 2. 3. in order and add text to each.'),
   requirement('“format:” + text or json with 2+ keys', 'google', p => p.format,
     'start a line with “format:” and text, or give a bare or fenced json object with 2+ distinct keys outside examples.'),
@@ -57,9 +66,10 @@ const veryHard = [
 ]
 
 export function evaluatePrompt(round, text, limit) {
-  const clean = normalizePrompt(text, round.difficulty, limit)
   const structured = round.difficulty === 'hard' || round.difficulty === 'veryhard'
-  const model = structured ? parsePrompt(clean) : { text: clean }
+  const invisibleValues = structured ? new Set() : undefined
+  const clean = normalizePrompt(text, round.difficulty, limit, invisibleValues)
+  const model = structured ? parsePrompt(clean, invisibleValues) : { text: clean }
   model.result = judge(model.text, round.id, round.topics)
   return model
 }

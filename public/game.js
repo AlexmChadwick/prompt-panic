@@ -87,10 +87,11 @@ function packRounds(id) {
 
 export function evaluate(round, text, limit) {
   const prompt = evaluatePrompt(round, text, limit)
-  const hasLetters = /\p{L}/u.test(prompt.text)
+  const structured = round.difficulty === 'hard' || round.difficulty === 'veryhard'
+  const canCheck = structured || /\p{L}/u.test(prompt.text)
   const checks = round.rules.map(r => ({
     label: r.label,
-    met: hasLetters && r.check(prompt.text, prompt),
+    met: canCheck && r.check(prompt.text, prompt),
     count: r.count ? r.count(prompt.text, prompt) + '/' + r.target : ''
   }))
   return { checks, result: prompt.result, normalized: prompt.text }

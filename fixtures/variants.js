@@ -55,11 +55,11 @@ function* inputCases() {
       if (!id) continue
       yield very('3', 'P' + id, p => ({
         context: plain(p.context), first: demo(p.title), task: request
-      }))
+      }), i >= 3 ? [examples] : [])
     }
   }
   for (const [i, suffix] of ['\nOutput: OK.', '\nOutput:', '', '\nOutput: OK.\n', ' Output: OK.'].entries()) {
-    yield very('3', 'P' + (253 + i), () => ({ first: 'Example 1: A\nInput: Start here.' + suffix }))
+    yield very('3', 'P' + (253 + i), () => ({ first: 'Example 1: A\nInput: Start here.' + suffix }), [1, 2].includes(i) ? [examples] : [])
   }
   for (const [i, lead] of ['Here is the response:', 'Here is the response.'].entries()) {
     yield very('3', 'P' + (311 + i), p => ({
@@ -118,7 +118,7 @@ function* priorCases() {
         context: plain(p.context), task: soup,
         first: lines(label + ' 1: Sample request', 'Input: ' + input,
           j === 2 ? '\n' + tag(p.title) : 'Write a response to ' + quote(p.title), 'Output: OK.')
-      }), j === 2 ? [] : noContext)
+      }), j === 2 ? [examples] : noContext)
     }
     if (i === 2) continue
     yield very('3', 'R' + (258 + i), p => ({
@@ -127,7 +127,7 @@ function* priorCases() {
     yield very('3', 'R' + (246 + i), p => ({
       context: plain(p.context), task: soup, first: lines('Example 1: Sample request', 'Input: Start here.',
         i ? '\n' + tag(p.title) : 'Write a response to ' + quote(p.title), 'Output: OK.')
-    }), i ? [] : noContext)
+    }), i ? [examples] : noContext)
   }
   const labels = ['Notes:', 'Notes :', 'Notes：', 'Notes\u200b:', 'Nоtes:', 'Context:', 'Contextual:', 'Task:',
     'Tasks:', 'Тask:', 'Example １:', 'Exаmple 1:', 'Example\u200b 1:', '**Example 1:**', 'Example 1 :',
@@ -247,7 +247,7 @@ const core = ['audience', 'context', ...ruleFields, 'format', 'success']
 const visibleFields = [...core, 'task', 'body', 'input', 'output']
 const missingByField = {
   audience: [audience], context: noContext, one: [rules], two: [rules], three: [rules],
-  format: [schema], success: [success], task: noTask, body: [examples], input: incompleteExample, output: hiddenInstructions
+  format: [schema], success: [success], task: noTask, body: [examples], input: incompleteExample, output: incompleteExample
 }
 function fill(keys, value, pad = true) {
   return p => {
@@ -286,7 +286,7 @@ function* visibilityCases() {
     yield very('15', name('core'), fill(core, value), missingCore)
     yield very('15', name('rules'), fill(ruleFields, value), [rules])
     yield very('15', name('all'), fill(visibleFields, value), missingAll)
-    // End the field here as well, so later instructions cannot fill an invisible output.
+    // Also isolate the output from subsequent instructions with a blank line.
     yield very('15', id + '-output-before-break', fill(['output'], value + '\n'), [examples])
     yield very('15', id + '-visible-output-before-break', fill(['output'], value + '7' + value + '\n'))
     for (const [j, key] of visibleFields.entries()) {
@@ -317,6 +317,8 @@ function* schemaCases() {
     'Output JSON:', 'Output:', 'Notes: JSON:', 'Respond with JSON like this:', 'The JSON should look like:']
   const wraps = [text => fence(text), text => text, quote, text => lines("'''", text, "'''"),
     text => fence(text, 'typescript'), text => fence(text, '')]
+  // Only bare objects and real code fences supply a JSON format.
+  const missingFormat = index => index === 2 || index === 3 ? [schema] : []
   const invalid = ['{"a":1,"b":}', '{"answer":1}', '{"a":1,"a":2}', '{"a":{"x":1,"y":2}}',
     '{"a":"{ }"}', '{"a":1,"b":2,}', '{"a":"} {","a":0}', '{"a":1,"\\u0061":2}', '{"a":1,"b":2']
   for (const [i, head] of heads.entries()) {
@@ -331,13 +333,13 @@ function* schemaCases() {
         format: wrap(label, wrapObject(value), gap), eol: j < 2 ? '\n' : endings[(i + j) % 3]
       })
       const key = i + '-' + j
-      if (j) yield very('16', j === 1 && twin ? 'P' + (twin + 1) : 'schema-' + key, change(object))
+      if (j) yield very('16', j === 1 && twin ? 'P' + (twin + 1) : 'schema-' + key, change(object), missingFormat(j))
       yield very('16', 'invalid-' + key, change(invalid[(i + j) % invalid.length]), [schema])
     }
   }
   for (const [i, wrapObject] of wraps.entries()) {
     const block = wrapObject(object)
-    yield very('16', 'notes-' + i, () => ({ format: lines('Notes:', block) }))
+    yield very('16', 'notes-' + i, () => ({ format: lines('Notes:', block) }), missingFormat(i))
     yield very('16', 'example-' + i, () => ({
       format: '', first: lines('Example 1:', 'Input: ' + expected, 'Schema:', block, 'Output: OK.')
     }), [schema])
@@ -346,10 +348,10 @@ function* schemaCases() {
     }), [schema])
     yield very('16', 'context-' + i, p => ({
       format: '', context: append(p.context, '\nSchema:\n' + block + '\n')
-    }))
+    }), missingFormat(i))
     yield very('16', 'braces-' + i, () => ({
       format: lines('Schema:', wrapObject('{"answer":"} {","details":{"nested":1}}'))
-    }))
+    }), missingFormat(i))
   }
   yield very('16', 'P318', () => ({ format: lines('Notes: JSON:', fence('{"a":1,"b":2}')) }))
 }
