@@ -32,6 +32,22 @@ for (const [difficulty, label] of Object.entries(difficulties)) {
   button.value = difficulty
   button.onclick = () => switchPack(ranked[sessions.indexOf(game)])
   $('difficulty').append(button)
+  if (difficulty !== 'classic') {
+    const { limit, bonus, rules } = ranked[0].rounds[0]
+    const heading = document.createElement('h3')
+    heading.textContent = label.toLowerCase() + ' · ' + limit + ' characters · +' + bonus + ' points'
+    const list = document.createElement('ol')
+    for (const rule of rules) {
+      const item = document.createElement('li')
+      item.textContent = rule.detail + ' '
+      const cite = document.createElement('a')
+      cite.href = '#source-' + rule.sourceKey
+      cite.textContent = sources[rule.sourceKey][0]
+      item.append(cite)
+      list.append(item)
+    }
+    $('checklists').append(heading, list)
+  }
 }
 for (const [id, label] of Object.entries(categories)) {
   $('topic').add(new Option(label + ' (' + deck.stats(id).total + ')', id))
@@ -444,10 +460,11 @@ function showModal(id, title) {
   $('dialog').scrollTop = 0
 }
 $('instructions').onclick = () => showModal('how', 'How to play')
-$('why').onclick = () => showModal('research', 'Why these rules?')
-for (const [author, year, title, url, tip] of Object.values(sources)) {
+$('why').onclick = () => showModal('research', 'why these rules?')
+for (const [key, [author, year, title, url, tip]] of Object.entries(sources)) {
   const item = document.createElement('li')
   const link = document.createElement('a')
+  item.id = 'source-' + key
   link.href = url
   link.target = '_blank'
   link.rel = 'noreferrer'

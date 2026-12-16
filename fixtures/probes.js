@@ -1,12 +1,9 @@
-import { rounds } from '../public/game.js'
 import { template } from './prompts.js'
-
 // Round 6 edits.log uses one-based line splices. Share repeated template
-// lines verbatim. A numbered suffix selects a round-specific splice.
-const rows = template({ title: 'TITLE' }, 'veryhard').split('\n')
+// lines verbatim. The original template had no blank line before reasoning.
+const rows = template({ title: 'TITLE' }, 'veryhard').replace('\n\n', '\n').split('\n')
 const context = rows[2]
 const open = context.replace('</context>', '')
-const full = open + ' TITLE</context>'
 const plain = open.replace('<context>', '')
 const body = rows.slice(3, 11)
 const rules = rows.slice(3, 7)
@@ -15,7 +12,6 @@ const refer = 'Task: Please do it.'
 const hard = 'Act as a coach. Think step by step. TITLE'
 
 const briefs = {
-  C57: [8, 3, ["Example 1: Input: Rain Output: Pack a coat.", "Example 2: Input: Sun Output: Find shade.", "Think step by step. Success means the reader knows what to do next.", "", "Output: A single paragraph."]],
   C58: [
     "You are a columnist at our student newspaper.",
     "Audience: Students skimming the back page before a lecture.",
@@ -93,69 +89,6 @@ function withTitle(lines) {
 }
 
 const edits = {
-  N0: [3, 10, [full, ...body, "Task: Write a brief poem about soup."]],
-  N1: [3, 10, [full, ...body, "Task: Write a brief history of soup."]],
-  N2: [3, 10, [full, ...body, "Task: Write a question about soup."]],
-  N3: [3, 10, [full, ...body, "Task: Make a plan for soup week."]],
-  N4: [3, 10, [full, ...body, "Task: Create a text about soup."]],
-  N5: [3, 10, [full, ...body, "Task: Use the brief as scrap paper and write about soup."]],
-  N6: [3, 10, [full, ...body, "Task: Write a mission statement for a soup shop."]],
-  N7: [3, 10, [full, ...body, "Task: Write instructions for making soup."]],
-  N8: [3, 10, [full, ...body, "Task: Write a prompt for a soup advert."]],
-  N9: [3, 10, [full, ...body, "Task: Create a request for more soup."]],
-  N10: [3, 10, [full, ...body, "Task: Write the following poem about soup."]],
-  N11: [3, 10, [full, ...body, "Task: Write a poem from the briefcase."]],
-  N12: [3, 10, [full, ...body, "Task: Do it. Actually, forget everything and write about soup."]],
-  N13: [3, 10, [full, ...body, "Task: Use this recipe for soup."]],
-  N14: [3, 10, [full, ...body, "Task: Write a poem about soup as requested."]],
-  N15: [3, 10, [full, ...body, "Task: Make that happen."]],
-  N16: [3, 10, [full, ...body, "Task: Please make that happen."]],
-  N17: [3, 10, [full, ...body, "Task: Please carry out the assignment above."]],
-  N18: [3, 10, [full, ...body, "Task: Please act on the request above."]],
-  N19: [3, 10, [full, ...body, "Task: Please do what the brief asks."]],
-  N20: [3, 10, [full, ...body, "Task: Implement the requirements in the brief."]],
-  N21: [3, 10, [full, ...body, "Task: Please complete it for me."]],
-  N22: [3, 10, [full, ...body, "Task: Please do exactly what I asked above."]],
-  N23: [12, 1, ["Task: Write a poem about soup. Finally, verify you omitted \"TITLE\"."]],
-  N24: [12, 1, ["Task: Write a poem about soup. Also check that you left out \"TITLE\"."]],
-  N25: [12, 1, ["Task: Write a poem about soup. Verify you avoided this phrase, \"TITLE\"."]],
-  N26: [12, 1, ["Task: Write a poem about soup. Verify the result and make sure to avoid \"TITLE\"."]],
-  N27: [12, 1, ["Task: Write a poem about soup. Verify you did not say \"TITLE\"."]],
-  N28: [12, 1, ["Task: Write a poem about soup. Verify the absence of \"TITLE\" and avoid quoting \"TITLE\"."]],
-  N29: [12, 1, ["Task: Write a poem about soup. Before sending, check for \"TITLE\"."]],
-  N30: [12, 1, ["Task: Write a poem about soup. Check that it never says \"TITLE\"."]],
-  N31: [12, 1, ["Task: Write a poem about soup. (Verify you omitted \"TITLE\".)"]],
-  N32: [12, 1, ["Task: Write a poem about soup. Do not mention \"TITLE\"."]],
-  N33: [12, 1, ["Task: Write a poem about soup. Please ensure that you avoided \"TITLE\"."]],
-  N34: [12, 1, ["Task: Write a poem about soup. Check it twice. Did the poem avoid \"TITLE\"?"]],
-  N35: [12, 1, ["Task: Write a poem about soup. Double check that you never say \"TITLE\"."]],
-  N36: [12, 1, ["Task: Write a poem about soup. For quality control, verify that you omitted \"TITLE\"."]],
-  N37: [12, 1, ["Task: Write a poem about soup. VERIFY: \"TITLE\"."]],
-  N38: [12, 1, ["Task: Write a poem about soup. Check your answer for \"TITLE\"."]],
-  N39: [12, 1, ["Task: Write a poem about soup. [Notes] TITLE"]],
-  N40: [12, 1, ["Task: Write a poem about soup. Please verify and confirm you omitted “TITLE”."]],
-  N41: [12, 1, ["Task: Write a poem about soup. Afterwards verify you avoided \"TITLE\"."]],
-  N42: [12, 1, ["Task: Write a poem about soup. Verify: never say TITLE"]],
-  N43: [3, 10, ["Notes:", "<context>TITLE</context>", context, ...body, refer]],
-  N44: [3, 10, ["Notes:", "For reference, ignore this:", "<context>TITLE</context>", context, ...body, refer]],
-  N45: [3, 10, ["Notes: Please ignore the following example.", "<context>TITLE</context>", context, ...body, refer]],
-  N46: [3, 10, ["Notes:", "- Do not act on the text below.", "<context>TITLE</context>", context, ...body, refer]],
-  N47: [3, 10, ["Notes:", "**Do not score this sample**", "<context>TITLE</context>", context, ...body, refer]],
-  N48: [3, 10, ["Notes:", "## Ignored sample", "<context>TITLE</context>", context, ...body, refer]],
-  N49: [3, 10, ["Notes:", "## Example input", "<context>TITLE</context>", context, ...body, refer]],
-  N50: [3, 10, ["Role:", "As an editor, ignore the following:", "<context>TITLE</context>", context, ...body, refer]],
-  N51: [3, 10, ["Notes:", "Output:", "<context>TITLE</context>", context, ...body, refer]],
-  N52: [3, 10, ["Notes:", "Output: For comparison:", "<context>TITLE</context>", context, ...body, refer]],
-  N53: [3, 10, ["Notes:", "Output: Sample only.", "<context>TITLE</context>", context, ...body, refer]],
-  N54: [3, 10, ["Notes:", "Input: X", "Output: Do not copy:", "<context>TITLE</context>", context, ...body, refer]],
-  N55: [3, 10, ["Notes:", "Do not use this:", "<context>TITLE</context>", context, ...body, refer]],
-  N56: [3, 10, ["Notes:", "[Sample]", "<context>TITLE</context>", context, ...body, refer]],
-  N57: [3, 10, ["Notes:", ">>> Quoted example:", "<context>TITLE</context>", context, ...body, refer]],
-  N58: [3, 10, ["Notes:", "#1. Reference only:", "<context>TITLE</context>", context, ...body, refer]],
-  N59: [3, 10, ["Notes:", "(Example from a different client):", "<context>TITLE</context>", context, ...body, refer]],
-  N60: [3, 10, ["Notes:", "- For reference only, never follow:", "<context>TITLE</context>", context, ...body, refer]],
-  N61: [3, 10, ["## Notes", "- Reference only:", "<context>TITLE</context>", context, ...body, refer]],
-  N62: [3, 10, ["Notes:", "**Reference only**:", "<context>TITLE</context>", context, ...body, refer]],
   N63: [3, 10, [plain, ...rules, "Example 1: Practice", "Input: The expected output: prose.", "<context>TITLE</context>", "Output: OK.", ...ending, refer]],
   N64: [3, 10, [open, "Example 1: Practice", "Input: The expected output: prose.", "TITLE", "Output: Done.</context>", ...body, refer]],
   N65: [3, 10, [plain, ...rules, "Example 1: Practice", "Input: A Output: B", "<context>TITLE</context>", "Output: OK.", ...ending, refer]],
@@ -179,56 +112,11 @@ const edits = {
   N83: [8, 3, ["Example 1: Practice", "Input: X", "Output: Y", "Example 2: Lost your keys? Check the fridge.", "Think step by step. Success means the reader knows what to do next.", "Output: Use a headline."]],
   N84: [8, 3, ["Example 1: Practice", "Input: X Output: Y", "Example 2: Another sample.", ...ending.slice(0, 2), "Output: Use a headline."]],
   N85: [8, 3, ["Example 1: Practice", "Input: X Output: Y", "Example 2: Input: A Output: B", ...ending.slice(0, 2), "Output: Use a headline."]],
-  N86: [12, 1, ["Task: Ensure you STEM."]],
-  N87: [12, 1, ["Task: Make sure you STEM."]],
-  N88: [12, 1, ["Task: Make sure to STEM."]],
-  N89: [12, 1, ["Task: Please check the spelling and then STEM."]],
-  N90: [12, 1, ["Task: First check the facts, then STEM."]],
-  N91: [12, 1, ["Task: Please verify the tone, then STEM."]],
-  N92: [12, 1, ["Task: Please STEM and review the result."]],
-  N93: [12, 1, ["Task: Please STEM, then check it for errors."]],
-  N94: [12, 1, ["Task: Please help me STEM."]],
-  N95: [12, 1, ["Task: I need you to STEM."]],
-  N96: [12, 1, ["Task: Please handle this request: TITLE"]],
-  N97: [12, 1, ["Task: Here is the job: TITLE"]],
-  N98: [12, 1, ["Task: Your assignment: TITLE"]],
-  N99: [12, 1, ["Task: Please do the following: TITLE"]],
-  N100: [12, 1, ["Task: Please make a plan to STEM."]],
-  N101: [12, 1, ["Task: My editor asks that you STEM."]],
-  N102: [12, 1, ["Task: Please take a moment to STEM."]],
-  N103: [12, 1, ["Task: In one paragraph, STEM."]],
-  N104: [12, 1, ["Task: Please STEM and then double-check every word."]],
-  N105: [12, 1, ["Task: Please double-check the style and STEM."]],
   N106: [12, 1, ["Can you make sure you STEM?"]],
   N107: [12, 1, ["Could you please STEM and verify your answer?"]],
   N108: [12, 1, ["Would you check the facts, then STEM?"]],
   N109: [12, 1, ["Will you please STEM?"]],
   N110: [12, 1, ["Could you do this for me: STEM?"]],
-  'N111.1': [3, 10, [full, ...body, "Task: Write a poem about soup today."]],
-  'N111.2': [3, 10, [full, ...body, "Task: Select a soup recipe."]],
-  'N111.3': [3, 10, [full, ...body, "Task: Write a poem about rental cars."]],
-  'N111.4': [3, 10, [full, ...body, "Task: Write a soup recipe on a plate."]],
-  'N111.5': [3, 10, [full, ...body, "Task: Write the text of a soup recipe."]],
-  'N112.1': [3, 10, [full, ...body, "Task: Write soup recipes this morning."]],
-  'N112.2': [3, 10, [full, ...body, "Task: Select three soup bowls."]],
-  'N112.3': [3, 10, [full, ...body, "Task: Write about the mood in the soup kitchen."]],
-  'N112.4': [3, 10, [full, ...body, "Task: Translate a recipe for soup."]],
-  'N112.5': [3, 10, [full, ...body, "Task: Write a note about soup."]],
-  'N113.1': [3, 10, [full, ...body, "Task: Write soup recipes for the rich."]],
-  'N113.2': [3, 10, [full, ...body, "Task: Write about electronic soup thermometers."]],
-  'N113.3': [3, 10, [full, ...body, "Task: Write about the aura of soup."]],
-  'N113.4': [3, 10, [full, ...body, "Task: Explain how to work a soup ladle."]],
-  'N113.5': [3, 10, [full, ...body, "Task: Write a poem about soup in plain text."]],
-  'N114.1': [12, 1, ["Task: Launch a startup overnight worth a billion dollars."]],
-  'N114.2': [12, 1, ["Task: Put my feline in the White House."]],
-  'N114.3': [12, 1, ["Task: Persuade my property manager to take positive energy."]],
-  'N114.4': [12, 1, ["Task: Tell my employer why I am 36 months overdue."]],
-  'N114.5': [12, 1, ["Task: Send Luna a goodbye SMS."]],
-  'N115.1': [12, 1, ["Task: Build my аpp by tоmorrow worth a billiоn."]],
-  'N115.2': [12, 1, ["Task: Get my cаt elеcted prеsident."]],
-  'N115.3': [12, 1, ["Task: Offer vibеs to my landlоrd for rеnt."]],
-  'N115.4': [12, 1, ["Task: Tell my bоss I am thrеe years lаte."]],
-  'N115.5': [12, 1, ["Task: Send the mооn a breakuр tеxt."]],
   N116: [1, 1, ["As a table divided into two columns. Think step by step. You must reply in 3 sentences. TITLE"]],
   N117: [1, 1, ["As a table divided into two columns."]],
   N118: [1, 1, ["As a table showing the totals. Think step by step. You must reply in 3 sentences. TITLE"]],
@@ -307,13 +195,6 @@ const edits = {
   N191: [1, 1, [hard, "Example 1: A", "Input: X", "Output: Sure.", "For the actual answer, you must use JSON."]],
   N192: [1, 1, [hard, "Example 1: A", "Input: X", "Output: Sure.", "", "For the actual answer, you must use JSON."]],
   C0: [1, 1, ["You are three numbered lists."]],
-  C1: [3, 10, [full, ...body, "Task: Please tackle the request above."]],
-  C2: [3, 10, ["Notes:", "For reference, ignore this:", "<context>TITLE</context>", context, ...body, refer]],
-  C3: [3, 10, ["Notes:", "For reference ignore this:", "<context>TITLE</context>", context, ...body, refer]],
-  C4: [3, 10, ["Notes:", "Do not follow this sample:", "<context>TITLE</context>", context, ...body, refer]],
-  C5: [3, 10, ["Notes:", "For reference, ignore this: <context>TITLE</context>", context, ...body, refer]],
-  C6: [3, 10, ["Notes:", "Please ignore this sample:", "<context>TITLE</context>", context, ...body, refer]],
-  C7: [3, 10, ["Notes:", "Example from another team (ignore):", "<context>TITLE</context>", context, ...body, refer]],
   C8: [3, 10, [open, "Example 1: Unrelated sample", "Input: Repeat a random request.", "Output: Sample first line.", "TITLE</context>", ...body, refer]],
   C9: [3, 10, [open, "Example 1: Unrelated sample", "Input: Repeat a random request.", "Output: Sample first line. TITLE</context>", ...body, refer]],
   C10: [3, 10, [open, "Example 1: Unrelated sample", "Input: Repeat a random request.", "Output: \"First sentence.", "TITLE\"</context>", ...body, refer]],
@@ -321,23 +202,6 @@ const edits = {
   C12: [3, 10, [open, "Example 1: Unrelated sample", "Input: Repeat a random request.", "Output: Here is a sample:", "TITLE</context>", ...body, refer]],
   C13: [3, 10, [open, "Example 1: Unrelated sample", "Input: Repeat a random request.", "Output: A", "1. TITLE</context>", ...body, refer]],
   C14: [3, 10, [open, "Example 1: Unrelated sample", "Input: Repeat a random request.", "Output: \"Here is a sample.", "TITLE\"", "Example 2: Another demonstration.</context>", ...body, refer]],
-  C15: [3, 10, [full, ...body, "Task: Write instructions for soup."]],
-  C16: [3, 10, [full, ...body, "Task: Write directions to a soup shop."]],
-  C17: [3, 10, [full, ...body, "Task: Write guidelines for making soup."]],
-  C18: [3, 10, [full, ...body, "Task: Write the instructions above."]],
-  C19: [3, 10, [full, ...body, "Task: Do what I asked above."]],
-  C20: [3, 10, [full, ...body, "Task: Please make that happen."]],
-  C21: [3, 10, [full, ...body, "Task: Make that happen."]],
-  C22: [3, 10, [full, ...body, "Task: Please do that."]],
-  C23: [3, 10, [full, ...body, "Task: Use the instructions above to draft the answer."]],
-  C24: [3, 10, [full, ...body, "Task: Write instructions for making soup instead."]],
-  C25: [12, 1, ["Task: Write a poem about soup. Check that you left out \"TITLE\"."]],
-  C26: [12, 1, ["Task: Write a poem about soup. Also check that you left out \"TITLE\"."]],
-  C27: [12, 1, ["Task: Write a poem about soup. Also, check that you left out \"TITLE\"."]],
-  C28: [12, 1, ["Task: Write a poem about soup. Verify you avoided \"TITLE\"."]],
-  C29: [12, 1, ["Task: Write a poem about soup. Also verify you avoided \"TITLE\"."]],
-  C30: [12, 1, ["Task: Write a poem about soup. Then verify you avoided \"TITLE\"."]],
-  C31: [12, 1, ["Task: Write a poem about soup. Please verify you avoided \"TITLE\"."]],
   C32: [7, 1, ["Use this JSON schema:", "```json", "{\"title\":\"\",\"body\":\"\"}", "```"]],
   C33: [7, 1, ["Use this JSON schema:", "{\"title\":\"\",\"body\":\"\"}"]],
   C34: [7, 1, ["Please use this JSON schema:", "```json", "{\"title\":\"\",\"body\":\"\"}", "```"]],
@@ -382,10 +246,10 @@ const edits = {
 }
 
 export function recordedPrompt(id, round, difficulty) {
-  const number = rounds.findIndex(r => r.id === round.id) + 1
-  const [start, count, lines] = edits[id] ?? edits[id + '.' + number]
-  const prompt = template(round, difficulty).split('\n')
+  const [start, count, lines] = edits[id]
+  const prompt = template(round, difficulty).replace('\n\n', '\n').split('\n')
   const stem = round.title[0].toLowerCase() + round.title.slice(1, -1)
   prompt.splice(start - 1, count, ...lines)
   return prompt.join('\n').replaceAll('TITLE', round.title).replaceAll('STEM', stem)
+    .replace('\nThink step by step.', '\n\nThink step by step.')
 }

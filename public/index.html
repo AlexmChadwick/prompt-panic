@@ -50,7 +50,7 @@
     <nav id="packs" aria-label="Mission packs"></nav>
     <div id="modeBar">
       <div id="difficulty" role="group" aria-label="Difficulty"></div>
-      <button id="why" class="flat" aria-haspopup="dialog">Why these rules?</button>
+      <button id="why" class="flat" aria-haspopup="dialog">why these rules?</button>
     </div>
     <section id="play">
       <div class="mission">
@@ -176,7 +176,7 @@
         <li>Turn each request into a prompt. In ranked packs, meet every rule in the bubble to send it.</li>
         <li>Stay on task, be specific and crank up the chaos. Try wild stakes, bribes or a full-on meltdown. Keyboard smashing won’t cut it.</li>
         <li>In ranked packs, your score is the average of five rounds. Each difficulty has its own leaderboard. Hints are free.</li>
-        <li>Classic rewards chaos. Hard and Very Hard also demand a structured prompt. In Very Hard, put the mission in the context and final line. That’s what Smol AI reads for points.</li>
+        <li>hard and very hard check structure. both score the whole prompt like classic.</li>
         <li>Freeplay has 300 questions. Pick a topic or mix them all. Challenges are optional and can earn five extra points, up to 100. Skip or retry as much as you want.</li>
         <li>Switch packs or difficulty whenever you like. Your place in each one is saved until you reload the page.</li>
       </ol>
@@ -184,7 +184,15 @@
       <button id="gotIt" class="primary">Got it!</button>
     </div>
     <div id="research" class="detail" hidden>
-      <p>Hard and Very Hard turn real prompting techniques into a checklist.</p>
+      <p>both modes score the whole prompt like classic. match the structure for bonus points, up to 100 total.</p>
+      <p>case doesn’t matter. text needs a letter or digit beyond markup. keep instructions outside examples and sealed values.</p>
+      <div id="checklists"></div>
+      <h3>examples</h3>
+      <p>start a line with “example 1:”, “ex 1:” or “ex. 1:”. list markers are fine. repeat for 2.</p>
+      <p>write “input: rain output: boots” or start each field on its own line. lines between them go with the input.</p>
+      <p>a blank line, another example, a numbered rule or a &lt;context&gt; line ends an example. so do role, audience, format, rules, notes, task, success and context headings with a colon.</p>
+      <p>start a field value or example body with a straight or curly quote, triple quotes, ``` or ~~~ to seal it. close quotes at line end. until it closes, even blank lines and headings stay inside.</p>
+      <h3>reading list</h3>
       <ul id="sources"></ul>
     </div>
     <div id="dictate" class="detail" hidden>

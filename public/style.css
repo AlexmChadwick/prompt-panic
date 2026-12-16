@@ -357,6 +357,13 @@ dialog .primary{display:flex;margin:20px auto 0}
 #rules.long{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:8px 12px}
 #rules.long small{white-space:nowrap}
 #prompt.structured{height:clamp(180px,28svh,320px);resize:vertical;font-size:16px}
+#research{font-size:16px;overflow-wrap:anywhere}
+#research p+p{margin-top:10px}
+#research h3{margin:20px 0 8px;letter-spacing:-.03em}
+#checklists ol{margin:0}
+#checklists a{color:#58409b;font-size:13px;font-weight:750;text-underline-offset:2px}
+#sources li{scroll-margin-top:72px}
+#sources li:target{background:#fff7ce}
 #sources{list-style:none;padding:0;font-size:15px}
 #sources li{padding-top:12px;border-top:2px dashed #e3e3e3}
 #sources a{color:var(--ink);font-weight:800;text-decoration-color:#7355e9;text-underline-offset:3px}

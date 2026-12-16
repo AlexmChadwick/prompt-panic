@@ -70,37 +70,15 @@ const details = [
 const fraction = (n, max) => Math.min(1, n / max)
 const count = (patterns, text) => patterns.filter(pattern => pattern.test(text)).length
 
-function normalize(prompt) {
-  return prompt.trim().normalize('NFKD').replace(/\p{M}/gu, '').replace(/[’‘]/g, "'").replace(/[-\u2013\u2014_]/g, ' ')
-}
-
-function topicPatterns(taskId, concepts) {
-  return concepts ?? (Object.hasOwn(topics, taskId) ? topics[taskId] : [])
-}
-
-function matches(text, taskId, concepts) {
-  return topicPatterns(taskId, concepts).map(pattern => Number(pattern.test(text)))
-}
-
-// Very Hard only. Move end boundaries past the permitted suffix, including
-// for alternatives like product\b. Keep the judge's original regexes intact.
-export function topicHits(prompt, taskId, concepts) {
-  const text = normalize(prompt).toLowerCase()
-  return topicPatterns(taskId, concepts).map(pattern => {
-    const source = pattern.source.replace(/\\b(?=\||$)/g, '')
-    const word = new RegExp('(?<![\\p{L}\\p{N}])(?:' + source + ')(?:s|es|ed|ing|er)?(?![\\p{L}\\p{N}])', 'u')
-    return Number(word.test(text))
-  })
-}
-
 // Exported for the training script. Keep preprocessing identical at train and play time.
 export function features(prompt, taskId, concepts) {
-  const raw = normalize(prompt)
+  const topic = concepts ?? (Object.hasOwn(topics, taskId) ? topics[taskId] : [])
+  const raw = prompt.trim().normalize('NFKD').replace(/\p{M}/gu, '').replace(/[’‘]/g, "'").replace(/[-–—_]/g, ' ')
   const text = raw.toLowerCase()
   const words = text.match(/[a-z]+(?:'[a-z]+)?/g) || []
   const n = Math.max(words.length, 1)
   const unique = new Set(words).size
-  const hits = matches(text, taskId, concepts)
+  const hits = topic.map(pattern => Number(pattern.test(text)))
   const match = hits.length === 2 ? hits[0] * .5 + hits[1] * .5
     : hits.length ? hits[0] * .4 + hits[1] * .4 + hits[2] * .2 : 0
   const weird = words.filter(w => /(.)\1{4}|[^aeiouy]{6}|^[^aeiouy]{4,}$|[aeiou]{5}/.test(w) || w.length > 20).length

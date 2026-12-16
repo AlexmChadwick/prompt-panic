@@ -1,4 +1,4 @@
-import { judge, topicHits } from './judge.js'
+import { judge } from './judge.js'
 import { parsePrompt } from './parse.js'
 import { words } from './rules.js'
 
@@ -17,73 +17,50 @@ export function normalizePrompt(text, difficulty, limit = Infinity) {
     .map(line => line.trim().replace(/[^\S\n]+/gu, ' ')).join('\n')
 }
 
-function requirement(label, sourceKey, test) {
-  return { label, sourceKey, test }
+function requirement(label, sourceKey, test, detail = label) {
+  return { label, sourceKey, test, detail }
 }
 
-const role = requirement('Give me a job (“You are…”)', 'openai', p => p.role)
+const role = requirement('“you are”, “act as” or “role:” + text', 'openai', p => p.role,
+  'start a line with “you are”, “act as” or “role:” and add text.')
 const hard = [
   role,
-  requirement('Set a limit or say “must”', 'google',
-    p => /\b(?:must|never|do not|\d+\s+(?:word|bullet(?![ -]list\b)|item|minute|character|line|paragraph|step)s?)\b/i.test(p.instructions)),
-  requirement('Pick a format like JSON or 3 sentences', 'google',
-    p => /\b(?:json|table|(?:bullet(?:ed)?|numbered)[ -]list|\d+\s+sentences?)\b/i.test(p.instructions)),
-  requirement('Step by step or “success means…”', 'survey', p => p.reasoning || p.success)
+  requirement('“must”, “never”, “do not” or a number + unit', 'google',
+    p => /\b(?:must|never|do not|\d+ (?:word|bullet|item|line|sentence|paragraph|step|character|minute)s?)\b/i.test(p.instructions),
+    'use “must”, “never”, “do not” or a number of words, bullets, items, lines, sentences, paragraphs, steps, characters or minutes.'),
+  requirement('json, table, bulleted or numbered list, or a sentence count', 'google',
+    p => /\b(?:json|table|(?:bulleted|numbered) list|\d+ sentences?)\b/i.test(p.instructions),
+    'mention json, a table, a bulleted or numbered list, or a number of sentences.'),
+  requirement('“step by step” or “success means”', 'survey',
+    p => p.reasoning || /\bsuccess means\b/i.test(p.instructions))
 ]
 
 const { count, target } = words(220)
 const veryHard = [
   role,
-  requirement('Name the crowd (“Audience:”)', 'bsharat', p => p.audience),
-  requirement('Fence in <context>', 'openai', p => Boolean(p.context)),
-  requirement('List 3 rules on lines 1. 2. 3.', 'google', p => p.rules),
-  requirement('Specify “Format:” or JSON with 2 keys', 'google', p => p.format),
-  requirement('Give Example 1 and Example 2', 'brown', p => p.examples),
-  requirement('Think step by step', 'kojima', p => p.reasoning),
-  requirement('Say “Success means…”', 'overview', p => p.success),
-  requirement('Demand a double-check', 'madaan', p => p.verify),
-  requirement('End with a “Task:” line or question', 'anthropic', p => Boolean(p.task)),
+  requirement('“audience:” + text', 'bsharat', p => p.audience, 'start a line with “audience:” and add text.'),
+  requirement('<context>text</context>', 'openai', p => p.context, 'put text between <context> and </context> anywhere.'),
+  requirement('1. 2. 3. in order, one per line', 'google', p => p.rules, 'start three lines with 1. 2. 3. in order and add text to each.'),
+  requirement('“format:” + text or json with 2+ keys', 'google', p => p.format,
+    'start a line with “format:” and text, or give a bare or fenced json object with 2+ distinct keys outside examples.'),
+  requirement('example 1: and example 2:', 'brown', p => p.examples,
+    'for each of “example 1:” and “example 2:”, add text on its line or fill in “input:” then “output:”.'),
+  requirement('“step by step”', 'kojima', p => p.reasoning),
+  requirement('“success means” + text', 'overview', p => p.success, 'use “success means” followed by text on the same line.'),
+  requirement('“double-check”, “double check”, “verify” or “check your answer”', 'madaan', p => p.verify),
+  requirement('end with “task:” + text or ?', 'anthropic', p => p.task,
+    'end with a “task:” section with text on that line or below, or finish with a question mark.'),
   {
-    ...requirement('Spend 90 to 220 words', 'google', p => p.words >= 90 && p.words <= target),
+    ...requirement('90 to 220 words', 'google', p => p.words >= 90 && p.words <= target),
     count: (text, model) => model?.words ?? count(text), target
   }
 ]
-
-// Match the entire parsed request. Extra clauses cannot borrow the brief.
-const verbs = ['do', 'finish', 'complete', 'handle', 'tackle', 'follow', 'carry out', 'execute',
-  'fulfill', 'fulfil', 'take care of', 'deliver on', 'act on', 'answer', 'address', 'solve', 'respond to', 'make']
-const objects = new Set(['it', 'this', 'that', 'them', 'what the brief asks', 'what the context asks',
-  'as requested', 'as requested above', 'as asked', 'as asked above', 'as described above'])
-const nouns = ['request', 'task', 'mission', 'assignment', 'brief', 'instructions', 'plan', 'problem', 'question', 'context']
-const locators = ['above', 'in the context', 'in the brief', 'described above', 'outlined above',
-  'outlined earlier', 'given above', 'in the preceding paragraph', 'from the brief']
-for (const noun of nouns) {
-  objects.add('the ' + noun)
-  for (const where of locators) objects.add('the ' + noun + ' ' + where)
-}
-const idioms = ['make that happen', 'make it happen', 'do as requested above', 'do as asked in the brief',
-  'follow the brief', 'complete the requested assignment', 'carry out the request described above']
-
-function exactDelegation(task) {
-  const clause = task.toLowerCase().replace(/^(?:please|kindly|can you|could you|would you|will you|now),? +/, '')
-    .replace(/[.!?,;:]+$/, '').replace(/,? (?:please|thanks|for me|now)$/, '')
-  return idioms.includes(clause) || verbs.some(verb =>
-    clause.startsWith(verb + ' ') && objects.has(clause.slice(verb.length + 1)))
-}
-
-function missionInput({ context, task }, { id, topics }) {
-  if (!context || !task) return ''
-  if (!exactDelegation(task) && topicHits(task, id, topics).filter(Boolean).length < 2) return ''
-  // The shared mission rule still requires 65 relevance on this combined input.
-  return context.content + '\n' + task
-}
 
 export function evaluatePrompt(round, text, limit) {
   const clean = normalizePrompt(text, round.difficulty, limit)
   const structured = round.difficulty === 'hard' || round.difficulty === 'veryhard'
   const model = structured ? parsePrompt(clean) : { text: clean }
-  const input = round.difficulty === 'veryhard' ? missionInput(model, round) : model.text
-  model.result = judge(input, round.id, round.topics)
+  model.result = judge(model.text, round.id, round.topics)
   return model
 }
 
@@ -98,15 +75,16 @@ export function withDifficulty(round, difficulty = 'classic') {
   const mission = { ...round, difficulty, limit: very ? 2000 : 700, bonus: very ? 15 : 5 }
   mission.rules = [
     ...(very ? veryHard : hard),
-    requirement('Remember the mission', 'anthropic', p => p.result.relevance >= 65)
+    requirement('mission 65+ · scored like classic', 'anthropic', p => p.result.relevance >= 65,
+      'get at least 65 relevance. classic’s judge reads the whole prompt.')
   ].map(({ test, ...rule }) => ({
     ...rule, check: (text, model = evaluatePrompt(mission, text)) => test(model)
   }))
-  mission.placeholder = very ? 'You are…\nAudience: …\n<context>…</context>' : 'Act as a wildly overqualified…'
-  mission.voiceTip = 'Say “new line” between instructions. Type the punctuation after.'
+  mission.placeholder = very ? 'role: …\naudience: …\n<context>…</context>' : 'act as a coach. think step by step. reply in 3 sentences.'
+  mission.voiceTip = 'say “new line” between instructions. type the punctuation after.'
   mission.hint = very
-    ? 'Wrap the brief in <context> and </context>. Try “Format: headline, then pitch”. Finish with “Task:” and the mission.'
-    : 'Try “Act as a coach. Think step by step. You must reply in 3 sentences.” Add the mission.'
-  if (round.id === 'loading') mission.hint += ' Tell the bar to hit 100%.'
+    ? 'try “example 1: rain? pack boots.” add a blank line after your examples. end with “task:” and your request.'
+    : 'try “act as a coach. think step by step. reply in 3 sentences.” add your mission.'
+  if (round.id === 'loading') mission.hint += ' tell the bar to hit 100%.'
   return mission
 }
