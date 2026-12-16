@@ -120,6 +120,7 @@ export function refusal(text) {
 function grade(round, text) {
   if (!round || typeof text !== 'string') throw new Error('Incomplete round')
   const { checks, result, normalized } = evaluate(round, text, round.limit)
+  if (round.difficulty === 'hard' || round.difficulty === 'veryhard') text = normalized
   if (!checks.every(r => r.met) || refusal(text)) throw new Error('Incomplete round')
   if (round.bonus) result.score = Math.min(100, result.score + round.bonus)
   return { result, normalized }

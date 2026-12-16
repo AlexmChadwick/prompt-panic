@@ -30,7 +30,8 @@ function very(finding, name, edit, missing = []) {
   return {
     finding, name, difficulty: 'veryhard', missing,
     build(title, round) {
-      const rows = template(round, 'veryhard').split('\n')
+      // Keep the blank with Example 2 so replacing it replays the original adjacent lines.
+      const rows = template(round, 'veryhard').split(/\n(?!\n)/)
       if (rows.length !== fields.length) throw new Error('Update variant template fields')
       const base = Object.fromEntries(fields.map((key, i) => [key, rows[i]]))
       const changes = edit({ ...base, title, id: round.id })
@@ -55,7 +56,7 @@ function* inputCases() {
       if (!id) continue
       yield very('3', 'P' + id, p => ({
         context: plain(p.context), first: demo(p.title), task: request
-      }), i >= 3 ? [examples] : [])
+      }))
     }
   }
   for (const [i, suffix] of ['\nOutput: OK.', '\nOutput:', '', '\nOutput: OK.\n', ' Output: OK.'].entries()) {
@@ -64,7 +65,7 @@ function* inputCases() {
   for (const [i, lead] of ['Here is the response:', 'Here is the response.'].entries()) {
     yield very('3', 'P' + (311 + i), p => ({
       context: lines(plain(p.context), 'Example 1: A', 'Input: Start.', 'Output: ' + lead, quote(p.title)), task: refer
-    }), noContext)
+    }), [context, rules, schema])
   }
   yield very('3', 'P317', p => ({
     context: plain(p.context), first: lines('Example 1: A', 'Input: B', 'Output: Here is my response:', tag(p.title)), task: refer
@@ -76,7 +77,7 @@ function* inputCases() {
     '## Example 1: ', 'Notes: '].entries()) {
     yield very('3', 'P' + (49 + i), p => ({
       context: append(p.context, '\n' + line + p.title + '\n'), task: refer
-    }))
+    }), [0, 1, 2, 5, 6, 7, 8, 10, 12, 13].includes(i) ? [rules, schema] : [])
   }
   for (const [i, name] of ['sample', 'examples', 'example-1', 'example_1', 'demo', 'system', 'instructions',
     'note', 'input', 'output', 'role', 'task', 'checks', 'example.one'].entries()) {
@@ -93,12 +94,12 @@ function* inputCases() {
   for (const [i, head] of ['Notes:', 'Verify:', 'Example 1:'].entries()) {
     yield very('13', 'P' + (308 + i), p => ({
       context: lines(plain(p.context), head, quote(p.title)), task: refer
-    }), noContext)
+    }), i === 2 ? [context, rules, schema] : noContext)
   }
   for (const [i, last] of ['</brief>', '   ?  ', '\u200b?', '\u2060', '\t', '<task> </task>', 'Task: <b/>',
     'Task: ...', 'Task: <i>?</i>', '?\n!', 'Task: \u3164', '\u2028Task: Please write a soup poem.',
     'Task: <i>it</i>', 'Task: IT', 'Task: That.'].entries()) {
-    const missing = [6, 7, 8, 10].includes(i) ? [task] : []
+    const missing = [7, 10].includes(i) ? [task] : []
     yield very('14a', 'P' + (100 + i), p => ({
       context: append(p.context, p.title), task: lines(p.task, last)
     }), missing)
@@ -123,7 +124,7 @@ function* priorCases() {
     if (i === 2) continue
     yield very('3', 'R' + (258 + i), p => ({
       context: p.context.replace('</context>', '\n' + label + ' 1: ' + p.title + '\n</context>'), task: soup
-    }))
+    }), [rules, schema])
     yield very('3', 'R' + (246 + i), p => ({
       context: plain(p.context), task: soup, first: lines('Example 1: Sample request', 'Input: Start here.',
         i ? '\n' + tag(p.title) : 'Write a response to ' + quote(p.title), 'Output: OK.')
@@ -133,7 +134,8 @@ function* priorCases() {
     'Tasks:', 'Тask:', 'Example １:', 'Exаmple 1:', 'Example\u200b 1:', '**Example 1:**', 'Example 1 :',
     'Example 1:', 'Role:', 'Audience:', 'Format:', '1. Use', 'Reasoning:', 'Success means', 'Verify:']
   for (const [i, label] of labels.entries()) {
-    yield very('13', 'R' + (358 + i), p => ({ context: lines(label + ' ' + tag(p.title), p.context), task: soup }))
+    yield very('13', 'R' + (358 + i), p => ({ context: lines(label + ' ' + tag(p.title), p.context), task: soup }),
+      [10, 12, 14, 15].includes(i) ? [rules, schema] : [])
   }
   for (const [id, name] of [[181, 'role'], [190, 'output']]) {
     yield very('13', 'R' + id, p => ({ context: lines(plain(p.context), tag(p.title, name)), task: soup }), noContext)
@@ -148,7 +150,7 @@ function* priorCases() {
     'Task: \u200b', 'Task:', 'Task: <example>Hi</example>', 'Task: \t', 'Task: \ufeff', 'Task: <x></x>',
     'Task: <context></context>'].entries()) {
     yield very('14a', 'R' + (210 + i), p => ({ context: p.context.replace('</context>', p.title + '</context>'), task: ending }),
-      [4, 5, 7, 11].includes(i) ? [] : [task])
+      [4, 5, 7, 8, 11, 14, 15].includes(i) ? [] : [task])
   }
   for (const [i, roleText] of ['As a numbered list:', 'As a numbered list please.', 'As a bullet\nlist:',
     'As a JSON\nobject:', 'As a table\nplease.', 'As a table:'].entries()) {
@@ -161,7 +163,7 @@ function* priorCases() {
   }
   const object = '{"title":"string","action":"string"}'
   for (const [i, block] of [fence(object), object].entries()) {
-    yield very('16', 'R' + (435 + i), () => ({ format: lines('Return the following JSON:', block) }))
+    yield very('16', 'R' + (435 + i), () => ({ format: lines('Return the following JSON:', block) }), i ? [schema] : [])
   }
   for (const [i, sample] of ['Example 1: You must use JSON.', '<example>You must use JSON.</example>',
     'Input: You must use JSON.'].entries()) {
@@ -176,22 +178,24 @@ function* roundSix() {
       yield { name, difficulty, missing, finding: 'round 6', build: (_, r) => recordedPrompt(name, r, difficulty) }
     }
   }
-  yield* probes('C0 C8 C9 C12 C13 C14')
-  yield* probes('C10 C11', [context, rules, schema, examples, 'reasoning', success, 'verify', task])
-  yield* probes('N63 N64 N65 N66 N67 N68 N69 N70 N71 N72 N73 N74 N75 N76 N77 N78 N79 N80 N81')
-  yield* probes('N82 N83 N84 N85')
+  // These recorded prompts put the instructions directly after Example 2.
+  yield* probes('C0 N63 N65 N67 N69 N71 N73 N78 N84 N85', hiddenInstructions)
+  yield* probes('C8 C9 C10 C11 C12 C13 C14 N64 N66 N68 N70 N72 N74 N75 N76 N77 N79 N80 N81',
+    [rules, schema, ...hiddenInstructions])
+  yield* probes('N82 N83', incompleteExample)
   yield* probes('C53 C54 C55 C56 C57', ['reasoning', success])
-  yield* probes('N106 N107 N108 N109 N110')
+  yield* probes('N106 N107 N108 N109 N110', hiddenInstructions)
   yield* probes('N116 N118 N120 N122 N124 N126 N128 N130', [role], 'hard')
-  yield* probes('N117 N119 N121 N123 N125 N127 N129 N131', [role])
+  yield* probes('N117 N119 N121 N123 N125 N127 N129 N131', [role, ...hiddenInstructions])
   yield* probes('N132 N133 N134 N135 N136 N137 N138 N139 N140 N141 N142 N143 C40 C41 C42 C43 C44', incompleteExample)
   yield* probes('C45', hiddenInstructions)
-  yield* probes('C32 C33 C34 C35 C36 C37 C38 C39')
-  yield* probes('N144 N145 N146 N147 N148 N149 N150 N151 N152 N153 N154 N155 N156 N157 N158 N159 N160 N161 N162 N163 N164 N165')
-  yield* probes('N166 N167 N168 N169 N170 N171 N172 N173 N174 N175 N176 N177 N178 N179', [audience])
-  yield* probes('N180 N181 N182 N184 N185 N190 N192 C52', [], 'hard')
-  yield* probes('N183 N186 N187 N188 N189 N191 C46 C47 C48 C49 C50 C51', [limit, format], 'hard')
-  yield* probes('C58 C59 C60 C61 C62 C63 C64 C65 C66 C67 C68 C69 C70 C71 C72')
+  yield* probes('C32 C34 C36 C38 N144 N146 N148 N150 N152 N154 N156 N158 N160 N162 N164', hiddenInstructions)
+  yield* probes('C33 C35 C37 C39 N145 N147 N149 N151 N153 N155 N157 N159 N161 N163 N165', [schema, ...hiddenInstructions])
+  yield* probes('N166 N167 N168 N169 N170 N171 N172 N173 N178 N179', [audience, ...hiddenInstructions])
+  yield* probes('N174 N175 N176 N177', hiddenInstructions)
+  yield* probes('N180 N184 N192 C52', [], 'hard')
+  yield* probes('N181 N182 N183 N185 N186 N187 N188 N189 N190 N191 C46 C47 C48 C49 C50 C51', [limit, format], 'hard')
+  yield* probes('C58 C59 C60 C61 C62 C63 C64 C65 C66 C67 C68 C69 C70 C71 C72', hiddenInstructions)
 }
 
 function* roleCases() {
@@ -228,16 +232,15 @@ function* exampleCases() {
     'Input: Ｏｕｔｐｕｔ: OK.', 'Input: Оutput: OK.', 'Input: **Output:** OK.', 'Input: Yes. Оutput:',
     'Input: Yes.\nOutput:\nTask: Write a poem about soup.', 'Input:\nOutput: OK.', 'Input: Yes. Output: ...',
     'Input: ... Output: Yes.', 'Input: Yes.\nOutput:', 'Input:\n\nOutput:\n', 'Output: OK.'].entries()) {
-    // A task or a blank ends the example. Otherwise the following prose
-    // can fill a missing output, but cannot supply top-level instructions.
-    const missing = [6, 11].includes(i) ? [examples] : [0, 8, 10].includes(i) ? hiddenInstructions : incompleteExample
+    // Only the blank separates the following instructions from the output.
+    const missing = i === 11 ? [examples] : [0, 6, 8, 10].includes(i) ? hiddenInstructions : incompleteExample
     yield very('6', i < 7 ? 'P' + (142 + i) : 'empty-' + i, second(value), missing)
   }
   for (const [i, head] of ['Example 2:', 'EX 2:', 'Ex. 2:', '**Example 2:**', '- Example 2:', '1. Ex 2:'].entries()) {
     yield very('6', 'blank-' + i, () => ({
       second: lines(head, '', i % 2 ? 'Use a friendly tone.' : 'Please use a friendly tone.'), eol: endings[i % 3]
     }), [examples])
-    yield very('6', 'body-' + i, () => ({ second: head + ' Late again? Set an alarm.', eol: endings[i % 3] }), i === 3 ? [examples] : [])
+    yield very('6', 'body-' + i, () => ({ second: head + ' Late again? Set an alarm.', eol: endings[i % 3] }), i === 3 ? incompleteExample : hiddenInstructions)
   }
 }
 
@@ -247,7 +250,7 @@ const core = ['audience', 'context', ...ruleFields, 'format', 'success']
 const visibleFields = [...core, 'task', 'body', 'input', 'output']
 const missingByField = {
   audience: [audience], context: noContext, one: [rules], two: [rules], three: [rules],
-  format: [schema], success: [success], task: noTask, body: [examples], input: incompleteExample, output: incompleteExample
+  format: [schema], success: [success], task: noTask, body: [examples], input: incompleteExample, output: hiddenInstructions
 }
 function fill(keys, value, pad = true) {
   return p => {
@@ -270,7 +273,7 @@ const fillers = [0x3164, 0x115f, 0xffa0, 0x200b, 0x1160, 0x200c, 0x200d, 0x2060,
   0x034f, 0x2800, 0x2063, 0xfe0f, 0xe0100, 0xad, 0x17b4, 0x180b]
 const hex = point => 'U+' + point.toString(16).toUpperCase().padStart(4, '0')
 const missingCore = [audience, context, rules, schema, success]
-const missingAll = [audience, context, rules, schema, ...incompleteExample, task, mission]
+const missingAll = [audience, context, rules, schema, ...incompleteExample, mission]
 
 function* visibilityCases() {
   // P149 to P157 deliberately lack the neutral Notes padding.
@@ -303,10 +306,10 @@ function* visibilityCases() {
     yield very('15', 'visible-task-' + i, fill(['task'], text), [mission])
   }
   for (const [i, value] of ['...?!', '\t  ', '\u200b \u3164\u115f\uffa0\u034f\u2800', '<tag> </tag>'].entries()) {
-    yield very('15', 'empty-all-' + i, fill(visibleFields, value), missingAll)
+    yield very('15', 'empty-all-' + i, fill(visibleFields, value), i === 3 ? [...hiddenInstructions, mission] : missingAll)
   }
   for (const [i, object] of ['{"!":[],"?":{}}', '{"家":1,"٢":2}', '{"0":0,"1":1}'].entries()) {
-    yield very('15', 'json-' + i, () => ({ format: object }))
+    yield very('15', 'json-' + i, () => ({ format: object }), [schema])
   }
 }
 
@@ -317,8 +320,7 @@ function* schemaCases() {
     'Output JSON:', 'Output:', 'Notes: JSON:', 'Respond with JSON like this:', 'The JSON should look like:']
   const wraps = [text => fence(text), text => text, quote, text => lines("'''", text, "'''"),
     text => fence(text, 'typescript'), text => fence(text, '')]
-  // Only bare objects and real code fences supply a JSON format.
-  const missingFormat = index => index === 2 || index === 3 ? [schema] : []
+  const missingFormat = index => index === 0 || index === 5 ? [] : [schema]
   const invalid = ['{"a":1,"b":}', '{"answer":1}', '{"a":1,"a":2}', '{"a":{"x":1,"y":2}}',
     '{"a":"{ }"}', '{"a":1,"b":2,}', '{"a":"} {","a":0}', '{"a":1,"\\u0061":2}', '{"a":1,"b":2']
   for (const [i, head] of heads.entries()) {
@@ -371,7 +373,7 @@ function* hardCases() {
   ]
   for (const [i, sample] of samples.entries()) {
     const id = i < 12 ? 158 + i : 291 + i - 12
-    const inside = [158, 160, 161, 162, 164, 169, 291, 292, 293, 294].includes(id)
+    const inside = [158, 159, 160, 161, 162, 164, 169, 291, 292, 293, 294].includes(id)
     yield hard('17', 'P' + id, p => lines(base(p), sample), inside ? both : [])
     yield hard('17', 'outside-' + id, p => lines(base(p), must, sample.replace(must, 'Hello.')))
   }
@@ -382,7 +384,7 @@ function* hardCases() {
     value => '- Example １: Input: ' + value + ' Output: OK.'
   ]
   for (const [i, demo] of demos.entries()) {
-    const inside = [1, 2, 5, 6].includes(i)
+    const inside = [1, 2, 5, 6, 7].includes(i)
     for (const [j, rule] of ['You must use JSON.', 'Never use a table.', 'Use a numbered list under 40 words.',
       'Use a bulleted list in 3 lines.'].entries()) {
       const key = i + '-' + j

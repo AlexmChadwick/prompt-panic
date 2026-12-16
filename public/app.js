@@ -321,7 +321,8 @@ $('composer').onsubmit = e => {
   e.preventDefault()
   if (voice.active || $('composer').hidden || $('dialog').open) return
   const text = editor.value
-  const issue = refusal(text)
+  const draft = game.difficulty === 'hard' || game.difficulty === 'veryhard' ? evaluate(rounds[game.index], text) : null
+  const issue = refusal(draft?.normalized ?? text)
   if (issue) {
     $('reason').textContent = '“' + issue[0] + '”'
     $('fix').textContent = issue[1]
@@ -329,8 +330,7 @@ $('composer').onsubmit = e => {
     chirp([300, 210, 120], .115)
     return
   }
-  const round = rounds[game.index]
-  const missing = inspect(round, text).filter(r => !r.met)
+  const missing = (draft?.checks ?? inspect(rounds[game.index], text)).filter(r => !r.met)
   if (game === freeplay ? !text.trim() : missing.length) {
     for (const el of $('rules').children) el.classList.toggle('missing', !el.classList.contains('met'))
     $('message').textContent = text.trim() ? 'Still missing — ' + missing.map(r => r.label).join(' · ') : 'Even artificial intelligence needs a prompt.'

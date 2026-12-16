@@ -65,7 +65,7 @@ export async function checkGame(t, difficulty, build, missing = [], pack = 'clas
   for (const [i, round] of rounds.entries()) {
     const result = inspect(withDifficulty(round, difficulty), prompts[i])
     const failed = result.flatMap((check, j) => check.met ? [] : [checks[difficulty][j]])
-    assert.deepEqual(failed, missing.filter(key => key !== 'length'), round.id)
+    assert.deepEqual(failed, missing.filter(key => key !== 'length' && key !== 'refusal'), round.id)
     const grade = () => scoreRound(i, prompts[i], pack, difficulty)
     if (missing.length) assert.throws(grade, /Incomplete round/, round.id)
     else assert.doesNotThrow(grade, round.id)

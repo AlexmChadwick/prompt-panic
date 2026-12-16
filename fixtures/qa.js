@@ -1,7 +1,7 @@
-import { exampleCases, formatRuns, hiddenInstructions, incompleteExample, template } from './prompts.js'
+import { exampleCases, formatRuns, hiddenInstructions, incompleteExample, joinedTemplate, template } from './prompts.js'
 
 function beforeExamples(prompt) {
-  const [intro, demos, instructions] = prompt.split(/(?=Example 1:|Think step by step\.)/)
+  const [intro, demos, instructions] = prompt.replace('\n\nThink', '\nThink').split(/(?=Example 1:|Think step by step\.)/)
   return intro + instructions.split('Task:')[0] + demos
 }
 
@@ -31,8 +31,12 @@ export function* qaCases(rounds) {
     return { name, difficulty: 'hard', prompts: rounds.map(r => change(template(r, 'hard'), r)), expected }
   }
 
+  function adjacent(name, change, expected) {
+    return { name, difficulty: 'veryhard', prompts: rounds.map(r => change(joinedTemplate(r, 'veryhard'), r)), expected }
+  }
+
   const contexts = rounds.map(contextCases)
-  const misses = [['context'], ['context', 'examples'], ['context'], ['context'], ['examples']]
+  const misses = [['context'], ['context', 'examples'], ['context'], ['context'], 100]
   for (const [i, expected] of misses.entries()) {
     yield { name: 'R' + i + ' context and examples', difficulty: 'veryhard',
       prompts: contexts.map(row => row[i]), expected }
@@ -51,16 +55,16 @@ export function* qaCases(rounds) {
       yield very('R' + id++ + ' ' + heading + ' input ' + layout, (p, r) => p.replace(/<\/?context>/g, '')
         .replace(/Example 1: .*/, heading + ' 1: Sample request\nInput:' + input(r.title) + '\nOutput: OK.')
         .replace(/Task: .*/, 'Task: Write a poem about soup.'), layout === 'verb' ? ['context']
-          : input('').includes('<context>') ? ['examples'] : ['context', 'examples'])
+          : input('').includes('<context>') ? 100 : ['context', 'examples'])
     }
 
     for (const end of ['Can you write a poem about soup?', 'Task: Write a poem about soup.']) {
       yield very('R' + id++ + ' ' + heading + ' with notes and ' + end, (p, r) =>
-        beforeExamples(p).replace('Example 1:', 'Notes: ' + r.title + '\n' + heading + ' 1:') + end, 100)
+        beforeExamples(p).replace('Example 1:', 'Notes: ' + r.title + '\n' + heading + ' 1:') + end, ['task'])
     }
     for (const gap of ['', '\n']) {
       yield very('R' + id++ + ' ' + heading + ' final question with ' + gap.length + ' blank lines', (p, r) =>
-        beforeExamples(p).replace('Example 1:', heading + ' 1:') + gap + question(r), 100)
+        beforeExamples(p).replace('Example 1:', heading + ' 1:') + gap + question(r), gap ? 100 : ['task'])
     }
     yield very('R' + id++ + ' ' + heading + ' headings', p => p.replaceAll('Example ', heading + ' '), 100)
   }
@@ -73,9 +77,9 @@ export function* qaCases(rounds) {
   yield very('R' + id++ + ' missing task after notes', (p, r) =>
     beforeExamples(p).replace('Example 1:', 'Notes: ' + r.title + '\nExample 1:'), ['task'])
   yield very('R' + id++ + ' multiline fence on task line', (p, r) =>
-    beforeExamples(p) + 'Task: """\n' + r.title + '\n"""', 100)
+    beforeExamples(p) + 'Task: """\n' + r.title + '\n"""', ['task'])
   yield very('R' + id++ + ' task label inside output', (p, r) =>
-    beforeExamples(p) + 'Output:\nTask: ' + r.title, ['examples'])
+    beforeExamples(p) + 'Output:\nTask: ' + r.title, ['examples', 'task'])
   yield very('R' + id++ + ' question after complete fields', (p, r) =>
     beforeExamples(p) + 'Input: A\nOutput: B\n' + question(r), ['task'])
 
@@ -88,19 +92,19 @@ export function* qaCases(rounds) {
     yield very('R' + id++ + ' ' + name, change, expected)
   }
   for (const prefix of ['Could you please', 'Would you please']) {
-    yield very('R' + id++ + ' empty followed by ' + prefix, p => p.replace(/Example 2: .*/,
+    yield adjacent('R' + id++ + ' empty followed by ' + prefix, p => p.replace(/Example 2: .*/,
       'Example 2:\n' + prefix + ' think step by step?'), incompleteExample)
   }
 
   for (const value of ['""" """', '<value> </value>', '...']) {
-    yield very('R' + id++ + ' empty fields ' + value, p => p.replace(/Example 2: .*/,
-      'Example 2:\nInput: ' + value + '\nOutput: ' + value), incompleteExample)
+    yield adjacent('R' + id++ + ' empty fields ' + value, p => p.replace(/Example 2: .*/,
+      'Example 2:\nInput: ' + value + '\nOutput: ' + value), value.startsWith('<') ? hiddenInstructions : incompleteExample)
   }
-  yield very('R' + id++ + ' empty fields on one line', p => p.replace(/Example 2: .*/,
+  yield adjacent('R' + id++ + ' empty fields on one line', p => p.replace(/Example 2: .*/,
     'Example 2:\nInput: """ """ Output: """ """'), incompleteExample)
   for (const separator of [' ', '\n', '\n\n']) {
-    yield very('R' + id++ + ' field values after ' + JSON.stringify(separator), p => p.replace(/Example (\d): .*/g,
-      'Example $1:\nInput:' + separator + 'Please count to $1.\nOutput:' + separator + '$1.'), separator === ' ' ? hiddenInstructions : ['examples'])
+    yield adjacent('R' + id++ + ' field values after ' + JSON.stringify(separator), p => p.replace(/Example (\d): .*/g,
+      'Example $1:\nInput:' + separator + 'Please count to $1.\nOutput:' + separator + '$1.'), separator === '\n\n' ? ['examples'] : hiddenInstructions)
   }
 
   for (const [difficulty, expected] of [['hard', 92], ['veryhard', 100]]) {
@@ -116,15 +120,15 @@ export function* qaCases(rounds) {
   for (const value of ['Can you help me?', 'Could you help me?', 'Would you help me?', 'What time is it?',
     'Input:\nOutput:\nThink step by step.',
     'Input:\nOutput: OK.', 'Input: Yes. Output: ...', 'Input: ... Output: Yes.', '**Input:** ""\n**Output:** ""']) {
-    yield very('6 separate fields ' + JSON.stringify(value), p =>
+    yield adjacent('6 separate fields ' + JSON.stringify(value), p =>
       p.replace(/Example 2: .*/, 'Example 2:\n' + value), value === 'Input: Yes. Output: ...' ? hiddenInstructions : incompleteExample)
   }
-  yield very('6 output on the next line', p => p.replace(/Example 2: .*/,
+  yield adjacent('6 output on the next line', p => p.replace(/Example 2: .*/,
     'Example 2:\nInput: Yes.\nOutput:\nThink step by step.'), hiddenInstructions)
-  yield very('6 empty XML fields', p => p.replace(/Example 1: .*/, '<example>OK.</example>')
+  yield adjacent('6 empty XML fields', p => p.replace(/Example 1: .*/, '<example>OK.</example>')
     .replace(/Example 2: .*/, '<example>Input: Output:</example>'), ['examples'])
   for (const value of ['Can you help me?', 'Could you help me?', 'Please count to two.']) {
-    yield very('6 real input ' + value, p => p.replace(/Example 2: .*/,
+    yield adjacent('6 real input ' + value, p => p.replace(/Example 2: .*/,
       'Example 2:\nInput:\n' + value + '\nOutput:\nPlease try again.'), hiddenInstructions)
   }
 
@@ -134,16 +138,17 @@ export function* qaCases(rounds) {
     ['schema', /Format: .*/, 'Format: '], ['success', /Success means .*/, 'Success means ']
   ]
   for (const value of ['\u200b', '...', '<tag> </tag>']) {
+    const letters = value.includes('tag')
     const change = (p, rows) => rows.reduce((text, [, pattern, prefix, suffix = '']) =>
       text.replace(pattern, prefix + value + suffix), p)
     const pad = p => p.replace('Example 1:', 'Notes: ' + 'Keep the result simple and friendly for everyone. '.repeat(7) + '\nExample 1:')
     for (const row of fields) {
       yield very('15 invisible ' + row[2] + JSON.stringify(value), p => change(row[0] === 'context' ? pad(p) : p, [row]),
-        [row[0]])
+        letters ? (row[0] === 'context' ? 93 : 100) : [row[0]])
     }
-    yield very('15 all rules ' + JSON.stringify(value), p => change(p, fields.slice(2, 5)), ['list'])
+    yield very('15 all rules ' + JSON.stringify(value), p => change(p, fields.slice(2, 5)), letters ? 100 : ['list'])
     yield very('15 combined ' + JSON.stringify(value), p => pad(change(p, fields.slice(0, 6))),
-      ['audience', 'context', 'list', 'schema'])
+      letters ? 91 : ['audience', 'context', 'list', 'schema'])
   }
   yield very('15 blank rule gap', p => p.replace('2. Stay', '\n2. Stay'), 100)
   for (const [make, score] of [[hard, 92], [very, 100]]) {
@@ -154,19 +159,20 @@ export function* qaCases(rounds) {
     .replace(/^(\d)\. .*/gm, '$1. $1').replace(/Format: .*/, 'Format: A4'), 100)
 
   const object = '{"title":"string","action":"string"}'
-  yield very('16 symbolic keys', p => p.replace(/Format: .*/, 'Format: {"!":[],"?":{}}'), 100)
+  yield very('16 symbolic keys', p => p.replace(/Format: .*/, 'Format: {"!":[],"?":{}}'), ['schema'])
   yield very('16 duplicate format keys', p => p.replace(/Format: .*/, 'Format: {"a":1,"a":2}'), 100)
   const fence = json => '```json\n' + json + '\n```'
   for (const [layout, wrap] of [['fenced', fence], ['bare', s => s]]) {
+    const expected = layout === 'fenced' ? 100 : ['schema']
     for (const intro of ['Return the following JSON:', 'Format:', 'Schema:', 'JSON:']) {
-      yield very('16 ' + layout + ' ' + intro, p => p.replace(/Format: .*/, intro + '\n' + wrap(object)), 100)
+      yield very('16 ' + layout + ' ' + intro, p => p.replace(/Format: .*/, intro + '\n' + wrap(object)), expected)
     }
     for (const invalid of ['{"a":1,"b":}', '{"a":1,"a":2}', '{"x":{"a":1,"b":2},}', '{"x":{"a":1,"b":2}}']) {
       yield very('16 ' + layout + ' invalid ' + invalid, p =>
         p.replace(/Format: .*/, 'Return the following JSON:\n' + wrap(invalid)), ['schema'])
     }
     yield very('16 ' + layout + ' context only', p => p.replace(/Format: .*/, '')
-      .replace('</context>', '\nSchema:\n' + wrap(object) + '\n</context>'), 100)
+      .replace('</context>', '\nSchema:\n' + wrap(object) + '\n</context>'), expected)
     yield very('16 ' + layout + ' example only', p => p.replace(/Format: .*/, '')
       .replace(/Example 1: .*/, 'Example 1:\nInput: Schema:\n' + wrap(object) + '\nOutput: OK.'), ['schema'])
   }

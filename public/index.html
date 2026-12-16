@@ -184,15 +184,11 @@
       <button id="gotIt" class="primary">Got it!</button>
     </div>
     <div id="research" class="detail" hidden>
-      <p>both modes score the whole prompt like classic. match the structure for bonus points, up to 100 total.</p>
-      <p>case doesn’t matter. text needs a letter or digit beyond markup. keep instructions outside examples and sealed values.</p>
+      <p>both modes score the whole prompt like classic. bonuses stop at 100 points.</p>
+      <p>hard and very hard fold each prompt once: nfkc, line breaks to lf, invisible characters removed, blank-looking characters turned into spaces.</p>
+      <p>text means a letter or decimal digit. html tags count as plain text.</p>
+      <p>an example runs from its heading line until a blank line or the next example. lines inside it are not instructions.</p>
       <div id="checklists"></div>
-      <h3>examples</h3>
-      <p>start a line with “example 1:”, “ex 1:” or “ex. 1:”. list markers are fine. repeat for 2.</p>
-      <p>a one-line example ends there unless fields follow. an empty example heading or an example with fields keeps reading lines until a blank line or a new section.</p>
-      <p>for fields, write “input: rain output: boots” or put each field on its own line. lines between them go with the input.</p>
-      <p>another example, a numbered rule or a &lt;context&gt; line starts a new section. so do role, audience, format, rules, notes, task, success and context followed by a colon.</p>
-      <p>start a field value or example body with a straight or curly quote, triple quotes, ``` or ~~~ to seal it. close quotes at line end. until it closes, even blank lines and headings stay inside.</p>
       <h3>reading list</h3>
       <ul id="sources"></ul>
     </div>

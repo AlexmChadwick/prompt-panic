@@ -1,4 +1,4 @@
-import { template } from './prompts.js'
+import { joinedTemplate as template } from './prompts.js'
 // Round 6 edits.log uses one-based line splices. Share repeated template
 // lines verbatim.
 const rows = template({ title: 'TITLE' }, 'veryhard').split('\n')

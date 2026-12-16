@@ -6,7 +6,6 @@ import { spacingPair, template } from '../fixtures/prompts.js'
 import { judgePrompt, normalizePrompt, withDifficulty } from '../public/difficulty.js'
 import { inspect, packs, rounds, scoreGame, scoreRound } from '../public/game.js'
 import { judge } from '../public/judge.js'
-import { parsePrompt } from '../public/parse.js'
 import { sources } from '../public/sources.js'
 
 const hard = withDifficulty(rounds[0], 'hard')
@@ -113,29 +112,6 @@ for (const { name, difficulty, prompts, expected, retries = [] } of qaCases(roun
     }
   })
 }
-
-test('16 nested JSON scans linearly and parses each outer object once', t => {
-  const nested = depth => '{"x":'.repeat(depth) + '0' + '}'.repeat(depth)
-  const small = nested(5461)
-  const large = nested(10922)
-  const parse = t.mock.method(JSON, 'parse')
-  assert.equal(parsePrompt(large).format, false)
-  assert.equal(parse.mock.callCount(), 1)
-  parse.mock.restore()
-
-  function median(text) {
-    const times = []
-    for (let i = 0; i < 9; i++) {
-      const start = performance.now()
-      parsePrompt(text)
-      times.push(performance.now() - start)
-    }
-    return times.sort((a, b) => a - b)[4]
-  }
-  const half = median(small)
-  const full = median(large)
-  assert.ok(full < 500 && full < half * 3.5 + 5, '32 and 64 KiB in ms ' + [half, full])
-})
 
 test('15 format characters disappear only in the structured modes', () => {
   const value = 'a\u200bb\u200cc\u200dd\u2060e\ufefff'

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { checkGame, leaderboard } from '../fixtures/leaderboard.js'
-import { incompleteExample, template } from '../fixtures/prompts.js'
+import { hiddenInstructions, template } from '../fixtures/prompts.js'
 import { roundSeven } from '../fixtures/round7.js'
 import { normalizePrompt, withDifficulty } from '../public/difficulty.js'
 import { evaluate, rounds, scoreGame, scoreRound } from '../public/game.js'
@@ -37,42 +37,42 @@ const hardPrefix = 'Act as a coach. Think step by step. You must reply in 3 sent
 function hardBlock(name, value, missing = []) {
   game(name, 'hard', p => p.replace(hardPrefix, 'Role: editor\n') + '\n' + value, missing)
 }
-function seal(name, block, met = false) {
+function hardFields(name, block, met = false) {
   game(name, 'hard', p => p.replace(hardPrefix, 'Role: coach. Think step by step.') + '\n' + block,
     met ? [] : ['limit', 'format'])
 }
 
 // review-games.log, in log order. Repeated IDs use a zero-based suffix.
-very('F5 role0', 'role', 'Role: <i title="a > b"></i>', false)
+very('F5 role0', 'role', 'Role: <i title="a > b"></i>')
 very('F7 role1', 'role', 'You areé', false)
 very('F7 role2', 'role', 'Act así', false)
-very('F6 role3', 'role', 'Role: ½', false)
+very('F6 role3', 'role', 'Role: ½')
 very('F4 role4', 'role', 'Role: "  \nnurse"', false)
 very('F4 aud0', 'audience', 'Audience: " \nNewcomers"', false)
-very('F5 aud1', 'audience', 'Audience: <b title=">x"></b>', false)
-very('F6 ctx0', 'context', '<context>½</context>', false)
-very('F13 ctx1', 'context', '<context>\nExample 8:\n</context>')
-very('F13 ctx2', 'context', '<context>\nExample 8: Input:\nOutput:\n</context>')
-very('F5 ctx3', 'context', '<context><i title=">abc"></i></context>', false)
+very('F5 aud1', 'audience', 'Audience: <b title=">x"></b>')
+very('F6 ctx0', 'context', '<context>½</context>')
+game('F13 ctx1', 'veryhard', veryEdit('context', '<context>\nExample 8:\n</context>'), ['rules', 'format'])
+game('F13 ctx2', 'veryhard', veryEdit('context', '<context>\nExample 8: Input:\nOutput:\n</context>'), ['rules', 'format'])
+very('F5 ctx3', 'context', '<context><i title=">abc"></i></context>')
 very('F4 rules0', 'rules', '1. "\nX"\n2. Y\n3. Z', false)
-very('F14 rules1', 'rules', '1.P\n2.Y\n3.Z')
+very('F14 rules1', 'rules', '1.P\n2.Y\n3.Z', false)
 very('F15 rules2', 'rules', '1. 3\n2. 1\n3. 9')
 very('F4 format0', 'format', 'Format: " \nY"', false)
 very('F8 format1', 'format', '{"p":3,\nExample 3: no\n"q":4}', false)
-very('F9 format2', 'format', 'Bad {\n{"p":3,"q":4}')
+very('F9 format2', 'format', 'Bad {\n{"p":3,"q":4}', false)
 very('F8 format3', 'format', 'Input: """{"p":3,"q":4}"""', false)
-very('F9 format4', 'format', '{\n"bad":42,\n\nHere is the schema:\n{"p":3,"q":4}')
-very('F8 format5', 'format', '{"p":1,\n"q":4}')
+very('F9 format4', 'format', '{\n"bad":42,\n\nHere is the schema:\n{"p":3,"q":4}', false)
+very('F8 format5', 'format', '{"p":1,\n"q":4}', false)
 very('F3 ex0', 'examples', 'Ex 2: Title\nInput: x\n', false)
 very('F3 ex1', 'examples', 'Ex 2: Title\nOutput: y\n', false)
 very('F2 ex2', 'examples', 'Ex 2: Input: a\n \u200b\nOutput: b\n', false)
 very('F3 ex3', 'examples', 'Ex 2: Title\nInput: x\nOutput: ""\n', false)
-game('F6 ex4', 'veryhard', veryEdit('examples', 'Ex 2: ½'), incompleteExample)
-game('F5 ex5', 'veryhard', veryEdit('examples', 'Ex 2: <i title="a > b"></i>'), incompleteExample)
+very('F6 ex4', 'examples', 'Ex 2: ½')
+very('F5 ex5', 'examples', 'Ex 2: <i title="a > b"></i>')
 very('F3 ex6', 'examples', 'Ex 2: Title\nInput: x\nOutput: y\n')
 very('F7 reason0', 'reasoning', 'step by stepé', false)
 very('F7 success0', 'success', 'success meansé', false)
-very('F6 success1', 'success', 'success means ½', false)
+very('F6 success1', 'success', 'success means ½')
 very('F7 verify0', 'verify', 'verifyé', false)
 very('F7 verify1', 'verify', 'éverify', false)
 very('F10 task0', 'task', 'Task: TITLE\n1. After', false)
@@ -84,7 +84,7 @@ hardBlock('F7 hard2', '٣ words JSON step by step')
 hardBlock('F2 hard3', 'Ex 1: Input: yes\nOutput: sure\n \u200b\nmust JSON step by step')
 hardBlock('F2 hard4', 'Ex 1: Input: yes\nOutput: sure\n\nmust JSON step by step')
 hardBlock('F2 hard5', 'Ex 1: Input: yes\nOutput: sure\n## Delivery\nmust JSON step by step', missingHard)
-hardBlock('F14 hard6', 'Ex 1: Input: yes\nOutput: sure\n1. must JSON step by step')
+hardBlock('F14 hard6', 'Ex 1: Input: yes\nOutput: sure\n1. must JSON step by step', missingHard)
 hardBlock('F1 hard7', 'Ex 1: Input: yes\nOutput: "sure\n1. must JSON step by step"', missingHard)
 
 for (const [mode, cap] of [['hard', 700], ['veryhard', 2000]]) {
@@ -125,19 +125,19 @@ for (const [i, field] of [
   'Input: x Output:', 'Input: x\nOutput:', 'Example 1: Input: x Output:',
   'Example 1: Input: x\nOutput: \u200b', 'Example 1: Input: x\nOutput:', 'Example 1: Input: x\nOutput:\u200b'
 ].entries()) {
-  seal('F1 F2 M6 seal' + i, field + quote)
-  seal('F1 F2 M6 fence' + i, field + fence)
+  hardFields('F1 F2 M6 seal' + i, field + quote, i < 2)
+  hardFields('F1 F2 M6 fence' + i, field + fence, i < 2)
 }
-seal('F1 inline0', 'Input: x non-output: "must JSON"', true)
-seal('F1 inline1', 'Input: x non-result: "must JSON"', true)
-seal('F1 joined after quote', 'Input: """x"""output: "must JSON"', true)
-seal('F1 unsealed after output', 'Input: x Output: "data"\nmust JSON', true)
+hardFields('F1 inline0', 'Input: x non-output: "must JSON"', true)
+hardFields('F1 inline1', 'Input: x non-result: "must JSON"', true)
+hardFields('F1 joined after quote', 'Input: """x"""output: "must JSON"', true)
+hardFields('F1 unsealed after output', 'Input: x Output: "data"\nmust JSON', true)
 for (const [i, gap] of [' ', '\n'].entries()) {
-  very('F1 M6 ctx ' + i, 'context', 'Input: x' + gap + 'Output:\n"start\n<context>secretary</context>\nend"', false)
+  very('F1 M6 ctx ' + i, 'context', 'Input: x' + gap + 'Output:\n"start\n<context>secretary</context>\nend"')
 }
 for (const [i, value] of ['"', '"A', '"""', '\u200b', 'Ⅵ', '&#65;', '<i title="x > y"></i>'].entries()) {
   game('F4 F5 F6 role ' + i, 'hard', p =>
-    p.replace(hardPrefix, 'Think step by step. JSON must.') + '\nRole: ' + value, [1, 5].includes(i) ? [] : ['role'])
+    p.replace(hardPrefix, 'Think step by step. JSON must.') + '\nRole: ' + value, [1, 4, 5, 6].includes(i) ? [] : ['role'])
 }
 for (const [i, ending] of ['Task:\n1. After', 'Task: yes\n1. After', 'Task: yes\n2. After', 'Task: yes\nRole: After'].entries()) {
   very('F10 task ' + i, 'task', ending, false)
@@ -152,9 +152,9 @@ for (const [padding, gap] of [['space', ' '], ['tab', '\t'], ['none', '']]) {
   })
   hardBlock('F2 separator ' + padding, 'Ex 1: Input: x Output: y\n' + invisible + '\nmust JSON step by step')
   very('F2 split pair ' + padding, 'examples', 'Ex 2: Input: x\n' + invisible + '\nOutput: y\n', false)
-  very('F2 invisible prose ' + padding, 'examples', 'Ex 2: Input: x Output:' + invisible + '\nprose\n', false)
+  very('F2 invisible prose ' + padding, 'examples', 'Ex 2: Input: x Output:' + invisible + '\nprose\n')
   very('F2 invisible quote ' + padding, 'examples', 'Ex 2: Input: x Output:' + invisible + '\n"\ny"\n')
-  seal('F2 invisible fence ' + padding, 'Input: x Output:' + invisible + fence)
+  hardFields('F2 invisible fence ' + padding, 'Input: x Output:' + invisible + fence, true)
 }
 very('F2 ordinary continuation', 'examples', 'Ex 2: Input: x Output:\nprose\n')
 very('F3 previous complete ID', 'examples', 'Ex 2: done\nEx 2: title\nInput: x\n')
@@ -167,13 +167,13 @@ for (const prefix of ['Role:', 'Act as', 'You are']) {
 very('F4 closing line suffix', 'role', 'Role: """\ncoach""" later', false)
 very('F4 sealed task', 'task', 'Task: "\nanswer"')
 very('F4 sealed fields', 'examples', 'Ex 2: Input: "\nx"\nOutput: "\ny"\n')
-seal('F4 role continuation hidden', 'Act as "\n1. must JSON"')
+hardFields('F4 role continuation hidden', 'Act as "\n1. must JSON"', true)
 for (const [value, met] of [
-  ["<i title='a > b'></i>", false], ['<b></b>', false], ['<b>Hi</b>', true],
+  ["<i title='a > b'></i>", true], ['<b></b>', true], ['<b>Hi</b>', true],
   ['<i title="a > b"', true], ['<i', true], ['<', false]
 ]) very('F5 ' + value, 'role', 'Role: ' + value, met)
-for (const [value, met] of [['0', true], ['٣', true], ['猫', true], ['Ⅵ', false], ['²', false], ['½', false]]) {
-  very('F6 ' + value, 'success', 'success means ' + value, met)
+for (const value of ['0', '٣', '猫', 'Ⅵ', '²', '½']) {
+  very('F6 ' + value, 'success', 'success means ' + value)
 }
 hardBlock('F7 compatibility forms', 'ＭＵＳＴ ＪＳＯＮ ＳＴＥＰ ＢＹ ＳＴＥＰ')
 hardBlock('F7 marks connectors digits', 'must\u0338 table_ step by step٣', missingHard)
@@ -182,23 +182,23 @@ very('F7 full width role', 'role', 'Ａｃｔ ａｓ coach')
 very('F7 lookalike label', 'role', 'Rоle: coach', false)
 very('F7 full width success', 'success', 'Ｓｕｃｃｅｓｓ ｍｅａｎｓ 猫')
 very('F7 full width verification', 'verify', 'ＶＥＲＩＦＹ')
-for (const [open, met] of [['```', true], ['~~~', true], ['"""', false], ["'''", false], ['"', false], ["'", false]]) {
-  very('F8 delimiter ' + open, 'format', 'Output: ' + open + '\n{"a":1,"b":2}\n' + open, met)
+for (const open of ['```', '~~~', '"""', "'''", '"', "'"]) {
+  very('F8 delimiter ' + open, 'format', 'Output: ' + open + '\n{"a":1,"b":2}\n' + open, false)
 }
 very('F8 duplicate keys', 'format', '{"a":1,"a":2}', false)
 very('F8 example fence', 'format', 'Example 3: ```json\n{"p":1,"q":2}\n```', false)
-very('F9 invalid opener', 'format', '{bad {"p":1,"q":2}}')
-very('F9 abandoned outer', 'format', '{"bad":\n{"p":1,"q":2}')
+very('F9 invalid opener', 'format', '{bad {"p":1,"q":2}}', false)
+very('F9 abandoned outer', 'format', '{"bad":\n{"p":1,"q":2}', false)
 very('F9 complete outer', 'format', '{"outer":{"p":1,"q":2}}', false)
 very('F9 abandoned then single key', 'format', '{\n{"p":1}', false)
 very('F10 wrapped', 'task', 'Task:\nAfter')
-very('F10 compact rule', 'task', 'Task: yes\n1.After', false)
+very('F10 compact rule', 'task', 'Task: yes\n1.After')
 very('F13 literal fields', 'context', '<context>\nInput:\nOutput:\n</context>')
-very('F13 opaque context', 'context', 'Notes: "<context>secretary</context>"', false)
+very('F13 opaque context', 'context', 'Notes: "<context>secretary</context>"')
 hardBlock('F13 example labels stay outside instructions', '<context>\nExample 1: must JSON step by step\n</context>', missingHard)
 very('F14 empty', 'rules', '1.P\n2.\n3.Z', false)
 very('F14 order', 'rules', '1.P\n3.Z\n2.Y', false)
-hardBlock('F14 compact boundary', 'Example 1: Input: x\n1.must JSON step by step')
+hardBlock('F14 compact boundary', 'Example 1: Input: x\n1.must JSON step by step', missingHard)
 
 const keys = {
   H: ['role', 'limit', 'format', 'either', 'mission'],
@@ -207,7 +207,7 @@ const keys = {
 
 // Replay the bare draft to catch global checklist guards. Then isolate its
 // rule in five otherwise complete templates, including six POSTs per edit.
-function checklist(line, id, expected, input) {
+function checklist(line, id, expected, input, gameMissing) {
   const mode = id[0] === 'H' ? 'hard' : 'veryhard'
   const index = Number(id.slice(1)) - 1
   const key = keys[id[0]][index]
@@ -228,7 +228,7 @@ function checklist(line, id, expected, input) {
     } else if (key === 'budget') {
       edit = budget(input.trim().split(/\s+/).length, input[0])
     } else edit = veryEdit(key, input)
-    await checkGame(t, mode, edit, expected ? [] : [key])
+    await checkGame(t, mode, edit, gameMissing ?? (expected ? [] : [key]))
   })
 }
 
@@ -236,15 +236,15 @@ function checklist(line, id, expected, input) {
 checklist(2, 'H1', true, 'yoU\tare   7')
 checklist(9, 'H1', false, '**Role:** P')
 checklist(15, 'H1', false, 'Role: " \nP"')
-checklist(16, 'H1', false, 'Role: <i title="a > b"></i>')
-checklist(17, 'H1', false, 'Role: ½')
+checklist(16, 'H1', true, 'Role: <i title="a > b"></i>')
+checklist(17, 'H1', true, 'Role: ½')
 checklist(25, 'H1', false, 'You areé')
 checklist(26, 'H1', false, 'Act así')
 checklist(39, 'V1', true, 'yoU\tare   7')
 checklist(46, 'V1', false, '**Role:** P')
 checklist(52, 'V1', false, 'Role: " \nP"')
-checklist(53, 'V1', false, 'Role: <i title="a > b"></i>')
-checklist(54, 'V1', false, 'Role: ½')
+checklist(53, 'V1', true, 'Role: <i title="a > b"></i>')
+checklist(54, 'V1', true, 'Role: ½')
 checklist(62, 'V1', false, 'You areé')
 checklist(63, 'V1', false, 'Act así')
 checklist(76, 'H2', true, 'No, MuSt!')
@@ -264,25 +264,26 @@ checklist(142, 'H4', false, 'success meansé')
 checklist(181, 'V2', true, 'AuDIence:Z')
 checklist(187, 'V2', false, '**Audience:** P')
 checklist(193, 'V2', false, 'Audience: " \nP"')
-checklist(194, 'V2', false, 'Audience: <i title="a > b"></i>')
-checklist(195, 'V2', false, 'Audience: ½')
+checklist(194, 'V2', true, 'Audience: <i title="a > b"></i>')
+checklist(195, 'V2', true, 'Audience: ½')
 checklist(206, 'V3', true, '<Context>Hi</CONTEXT>')
-checklist(211, 'V3', true, '<context>\nExample 1:\n</context>')
-checklist(212, 'V3', true, '<context>\nExample 1: Input:\nOutput:\n</context>')
+// The example inside the context includes the next numbered and format lines.
+checklist(211, 'V3', true, '<context>\nExample 1:\n</context>', ['rules', 'format'])
+checklist(212, 'V3', true, '<context>\nExample 1: Input:\nOutput:\n</context>', ['rules', 'format'])
 checklist(213, 'V3', false, '<cоntext>hi</context>')
-checklist(219, 'V3', false, '<context><i title="a > b"></i></context>')
-checklist(220, 'V3', false, '<context>½</context>')
+checklist(219, 'V3', true, '<context><i title="a > b"></i></context>')
+checklist(220, 'V3', true, '<context>½</context>')
 checklist(228, 'V4', true, '1. P\n2. Y\n3. Q')
 checklist(232, 'V4', true, '1. 3\n2. 1\n3. 9')
-checklist(233, 'V4', true, '1.P\n2.Y\n3.Q')
+checklist(233, 'V4', false, '1.P\n2.Y\n3.Q')
 checklist(235, 'V4', false, '1. X\n3. Y\n2. Z')
 checklist(242, 'V4', false, '1. "\nX"\n2. Y\n3. Z')
 checklist(248, 'V5', true, 'FoRMaT: τ')
-checklist(254, 'V5', true, 'Bad {\n{"p":3,"q":4}')
-checklist(255, 'V5', true, '{\n\nHere is the schema:\n{"p":3,"q":4}')
+checklist(254, 'V5', false, 'Bad {\n{"p":3,"q":4}')
+checklist(255, 'V5', false, '{\n\nHere is the schema:\n{"p":3,"q":4}')
 checklist(263, 'V5', false, 'Format: " \nP"')
-checklist(264, 'V5', false, 'Format: <i title="a > b"></i>')
-checklist(265, 'V5', false, 'Format: ½')
+checklist(264, 'V5', true, 'Format: <i title="a > b"></i>')
+checklist(265, 'V5', true, 'Format: ½')
 checklist(273, 'V5', false, '{"q":1,"q":2}')
 checklist(277, 'V5', false, '{"p":3,\nExample 1: no\n"q":4}')
 checklist(279, 'V5', false, 'Input: """{"p":3,"q":4}"""')
@@ -291,8 +292,8 @@ checklist(291, 'V6', false, 'Example 1: A\nex 2: Input: x')
 checklist(300, 'V6', false, 'Example 1: A\nExample 2: Title\nInput: x')
 checklist(301, 'V6', false, 'Example 1: A\nEx 2: Title\nOutput: y')
 checklist(303, 'V6', false, 'Example 1: A\nEx 2: Input: x\n \u200b\nOutput: y')
-checklist(304, 'V6', false, 'Example 1: A\nEx 2: <i title="a > b"></i>')
-checklist(305, 'V6', false, 'Example 1: A\nEx 2: ½')
+checklist(304, 'V6', true, 'Example 1: A\nEx 2: <i title="a > b"></i>')
+checklist(305, 'V6', true, 'Example 1: A\nEx 2: ½')
 checklist(313, 'V6', false, 'Example 1: x\nEx 2: Title\nInput: Q\nOutput: ""')
 checklist(315, 'V7', true, 'step by step.')
 checklist(324, 'V7', false, 'step-by-step')
@@ -301,8 +302,8 @@ checklist(337, 'V8', true, 'ok success means X')
 checklist(346, 'V8', false, 'success means')
 checklist(350, 'V8', false, 'success meansé')
 checklist(351, 'V8', false, 'ésuccess means x')
-checklist(352, 'V8', false, 'success means <i title="a > b"></i>')
-checklist(353, 'V8', false, 'success means ½')
+checklist(352, 'V8', true, 'success means <i title="a > b"></i>')
+checklist(353, 'V8', true, 'success means ½')
 checklist(367, 'V9', true, 'Double\tcheck')
 checklist(377, 'V9', false, 'double‑check')
 checklist(380, 'V9', false, 'éverify')
@@ -310,8 +311,8 @@ checklist(381, 'V9', false, 'verifyé')
 checklist(390, 'V10', true, 'TAsk: go')
 checklist(397, 'V10', false, '**Task:** A')
 checklist(404, 'V10', false, 'Task: yes\n1. later')
-checklist(408, 'V10', false, 'Task: <i title="a > b"></i>')
-checklist(409, 'V10', false, 'Task: ½')
+checklist(408, 'V10', true, 'Task: <i title="a > b"></i>')
+checklist(409, 'V10', true, 'Task: ½')
 checklist(416, 'V10', true, '?')
 checklist(417, 'V10', true, '42?')
 checklist(418, 'V11', true, 'A '.repeat(90).trimEnd())
@@ -369,7 +370,7 @@ for (const { name, difficulty, build } of roundSeven()) {
         assert.equal(result.relevance, 100)
         assert.ok(checks[10].met && checks[11].met)
         return prompt
-      }, keys.V.slice(2, 10)))
+      }, hiddenInstructions))
   }
 }
 
@@ -405,10 +406,11 @@ test('709 F17 structured guidance and focus contrast', () => {
 
 test('709 F12 F19 m4 dialog explains empty headings and context outside seals', () => {
   const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8')
-  assert.match(html, /empty example heading .*until a blank line or a new section/)
+  assert.match(html, /until a blank line or the next example/)
   const detail = withDifficulty(rounds[0], 'veryhard').rules[2].detail
-  assert.match(detail, /outside sealed values/)
-  assert.doesNotMatch(detail, /anywhere/)
+  assert.match(detail, /anywhere in the prompt/)
+  const dialog = html.slice(html.indexOf('id="research"'), html.indexOf('id="dictate"'))
+  assert.doesNotMatch(dialog + detail, /seal|quote|markup|bare json|[\u2013\u2014]/i)
 })
 test('709 F18 Classic dash preprocessing stays equivalent', () => {
   const app = rounds[0]

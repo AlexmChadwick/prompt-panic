@@ -4,24 +4,18 @@ import { words } from './rules.js'
 
 export const difficulties = { classic: 'Classic', hard: 'Hard', veryhard: 'Very Hard' }
 
-export function normalizePrompt(text, difficulty, limit = Infinity, invisibleValues) {
+export function normalizePrompt(text, difficulty, limit = Infinity) {
   const structured = difficulty === 'hard' || difficulty === 'veryhard'
   if (structured) text = text.replace(/\r\n?/g, '\n')
   // Match textarea length before removing padding.
   if (text.length > limit) throw new Error('Incomplete round')
   if (!structured) return text.trim()
-  const lines = []
-  for (const raw of text.split(/[\n\u0085\u2028\u2029]/)) {
-    const line = raw.replace(/[\p{Default_Ignorable_Code_Point}\p{Cf}]/gu, '').trim().replace(/\s+/gu, ' ')
-    if (!line && !lines.length) continue
-    // An explicitly invisible field cannot borrow ordinary continuation text.
-    // Keep this out of the prompt used by the judge, word meter and digest.
-    if (invisibleValues && line.endsWith(':') && /[\p{Default_Ignorable_Code_Point}\p{Cf}]/u.test(raw.slice(raw.lastIndexOf(':') + 1))) {
-      invisibleValues.add(lines.length)
-    }
-    lines.push(line)
-  }
-  return lines.join('\n').trimEnd()
+  return text.normalize('NFKC')
+    .replace(/[\u0085\u2028\u2029]/g, '\n')
+    .replace(/[\p{Default_Ignorable_Code_Point}\p{Cf}]/gu, '')
+    .split('\n')
+    .map(line => line.replace(/[\s\u2800]+/gu, ' ').trim())
+    .join('\n').trim()
 }
 
 function requirement(label, sourceKey, test, detail = label) {
@@ -36,7 +30,7 @@ const hard = [
   role,
   requirement('“must”, “never”, “do not” or a number + unit', 'google',
     p => limitWords.test(p.instructions),
-    'use “must”, “never”, “do not” or a number of words, bullets, items, lines, sentences, paragraphs, steps, characters or minutes.'),
+    'use “must”, “never”, “do not” or a number and unit like “5 words”.'),
   requirement('json, table, bulleted or numbered list, or a sentence count', 'google',
     p => formatWords.test(p.instructions),
     'mention json, a table, a bulleted or numbered list, or a number of sentences.'),
@@ -48,28 +42,28 @@ const { count, target } = words(220)
 const veryHard = [
   role,
   requirement('“audience:” + text', 'bsharat', p => p.audience, 'start a line with “audience:” and add text.'),
-  requirement('<context>text</context>', 'openai', p => p.context, 'put text between <context> and </context> outside sealed values.'),
-  requirement('1. 2. 3. in order, one per line', 'google', p => p.rules, 'start three lines with 1. 2. 3. in order and add text to each.'),
-  requirement('“format:” + text or json with 2+ keys', 'google', p => p.format,
-    'start a line with “format:” and text, or give a bare or fenced json object with 2+ distinct keys outside examples.'),
+  requirement('<context>text</context>', 'openai', p => p.context, 'put text between <context> and the next </context> anywhere in the prompt.'),
+  requirement('1, 2, 3 in order, one per line', 'google', p => p.rules, 'start lines with 1, 2, 3 in order. use “1. text” or “1) text” with a space.'),
+  requirement('“format:” + text or fenced json with 2+ keys', 'google', p => p.format,
+    'start a line with “format:” and text, or add a ``` or ```json fence, outside examples, whose content is one json object with 2+ keys.'),
   requirement('example 1: and example 2:', 'brown', p => p.examples,
-    'for each of “example 1:” and “example 2:”, add text on its line or fill in “input:” then “output:”.'),
+    'give example 1 and example 2, each with text on its heading line or with a filled input: then output:.'),
   requirement('“step by step”', 'kojima', p => p.reasoning),
   requirement('“success means” + text', 'overview', p => p.success, 'use “success means” followed by text on the same line.'),
   requirement('“double-check”, “double check”, “verify” or “check your answer”', 'madaan', p => p.verify),
   requirement('end with “task:” + text or ?', 'anthropic', p => p.task,
-    'end with a “task:” section with text on that line or below, or finish with a question mark.'),
+    'finish with a “task:” section with text, or end the last nonempty line outside examples with “?”.'),
   {
-    ...requirement('90 to 220 words', 'google', p => p.words >= 90 && p.words <= target),
-    count: (text, model) => model?.words ?? count(text), target
+    ...requirement('90 to 220 words', 'google', p => p.words >= 90 && p.words <= target,
+      'use 90 to 220 words. spaces and line breaks separate words.'),
+    count: (text, model) => model?.words ?? count(normalizePrompt(text, 'veryhard')), target
   }
 ]
 
 export function evaluatePrompt(round, text, limit) {
   const structured = round.difficulty === 'hard' || round.difficulty === 'veryhard'
-  const invisibleValues = structured ? new Set() : undefined
-  const clean = normalizePrompt(text, round.difficulty, limit, invisibleValues)
-  const model = structured ? parsePrompt(clean, invisibleValues) : { text: clean }
+  const clean = normalizePrompt(text, round.difficulty, limit)
+  const model = structured ? parsePrompt(clean) : { text: clean }
   model.result = judge(model.text, round.id, round.topics)
   return model
 }
@@ -86,14 +80,14 @@ export function withDifficulty(round, difficulty = 'classic') {
   mission.rules = [
     ...(very ? veryHard : hard),
     requirement('mission 65+ · scored like classic', 'anthropic', p => p.result.relevance >= 65,
-      'get at least 65 relevance. classic’s judge reads the whole prompt.')
+      'score at least 65 for mission relevance.')
   ].map(({ test, ...rule }) => ({
     ...rule, check: (text, model = evaluatePrompt(mission, text)) => test(model)
   }))
   mission.placeholder = very ? 'role: …\naudience: …\n<context>…</context>' : 'act as a coach. think step by step. reply in 3 sentences.'
   mission.voiceTip = 'say “new line” between instructions. type the punctuation after.'
   mission.hint = very
-    ? 'try “example 1: rain? pack boots.” add a second example. end with “task:” and your request.'
+    ? 'try “example 1: rain? pack boots.” add a second example. leave a blank line before ending with “task:” and your request.'
     : 'try “act as a coach. think step by step. reply in 3 sentences.” add your mission.'
   if (round.id === 'loading') mission.hint += ' tell the bar to hit 100%.'
   return mission

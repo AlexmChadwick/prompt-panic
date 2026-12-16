@@ -126,7 +126,8 @@ test('Hard and Very Hard spacing retries save the same score and digest', async 
       const pair = spacingPair(rounds, difficulty)
       const key = ['classic', difficulty, ...pair[1]]
       const digest = createHash('sha256').update(JSON.stringify(key)).digest('hex')
-      for (const prompts of pair) {
+      const unicode = pair[0].map(p => p.replace('No  bugs.', 'Ｎo\u2800\u00a0bu\u034fg\u0600s.').replaceAll('\n', '\u0085'))
+      for (const prompts of [...pair, unicode]) {
         const response = await post({ name, difficulty, prompts })
         assert.equal(response.status, 200)
         assert.deepEqual(await response.json(), { rank: 1, entries: [{ name, score }] })
@@ -167,7 +168,7 @@ test('both hard modes preserve lines but normalize CRLF and horizontal spacing',
 test('Very Hard accepts full Unicode and quote-escaped prompts and still caps each round', async t => {
   const { post } = await fixture(t, { scorer: scoreRanked })
   const name = 'LocalQA'
-  for (const [char, bytes] of [['家', 23813], ['"', 16979]]) {
+  for (const [char, bytes] of [['家', 23808], ['"', 16979]]) {
     const prompts = rounds.map(r => {
       const text = template(r, 'veryhard')
       return text.replace('Audience: B', 'Audience: B' + char.repeat(2000 - text.length))
