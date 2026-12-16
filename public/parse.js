@@ -64,7 +64,11 @@ export function parsePrompt(text) {
   // A label starts a value. Only its first character can open a seal.
   function readExample(line, first) {
     const label = line.match(field)
-    if (label) sample.field = label[1].toLowerCase()
+    if (label) {
+      // Fields turn a titled example into a field example that runs to a blank line.
+      sample.field = label[1].toLowerCase()
+      sample.oneLine = false
+    }
     if (first || label || sample.pending) {
       const raw = label ? label[2] : line
       sample.pending = Boolean(label && !raw)
@@ -76,7 +80,10 @@ export function parsePrompt(text) {
           return pair[1] + ' ' + readExample('Output: ' + pair[2], false)
         }
       }
-      if (first && !label && visible(line)) examples.add(sample.id)
+      if (first && !label && visible(line)) {
+        examples.add(sample.id)
+        sample.oneLine = true
+      }
       // Once a sealed field ends, later prose cannot fill an empty value.
       if (delimiter.test(raw) && !visible(line)) sample.field = null
     }
@@ -91,6 +98,8 @@ export function parsePrompt(text) {
     const rule = line.match(numbered)
     const header = line.match(heading)
     const section = header || /^<context>/i.test(line)
+    // A one-line example ends at its line unless an Input: or Output: line follows.
+    if (sample?.oneLine && !field.test(line)) sample = null
     if (!line || section || rule) sample = null
     if (start) sample = { id: start[1] }
     if (start || section) task = undefined

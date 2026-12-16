@@ -12,7 +12,7 @@ import { sources } from '../public/sources.js'
 const hard = withDifficulty(rounds[0], 'hard')
 const very = withDifficulty(rounds[0], 'veryhard')
 const [role, , format] = hard.rules
-const [, audience, context, list, schema, examples, , success, , task] = very.rules
+const [, audience, context, list, schema, examples, reasoning, success, verify, task] = very.rules
 
 test('both checklists cite the reading list and describe the shared score', () => {
   const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8')
@@ -86,7 +86,7 @@ test('structure earns a capped bonus and cannot rescue an unrelated mission', ()
 
 for (const { name, difficulty, prompts, expected, retries = [] } of qaCases(rounds)) {
   test(difficulty + ' QA ' + name, () => {
-    const rules = { role, format, audience, context, list, schema, examples, success, task }
+    const rules = { role, format, audience, context, list, schema, examples, reasoning, success, verify, task }
     const missing = Array.isArray(expected) ? expected.map(key => rules[key].label) : []
     let baseline
     for (const run of [prompts, ...retries]) {

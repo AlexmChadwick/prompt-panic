@@ -14,7 +14,9 @@ An original browser game about getting increasingly unreasonable things out of a
 Each ranked pack has separate drafts, personal bests and leaderboards for three difficulties. Classic keeps the original puzzles and scores. Switch modes above the mission or add `?difficulty=hard` or `?difficulty=veryhard` to the game URL. For example, try [Very Hard Vibe Coding](http://localhost:3000/?pack=coding&difficulty=veryhard).
 
 - **Hard** gives you 700 characters. Assign a role, set a constraint, specify the output format and ask for reasoning or define success.
-- **Very Hard** gives you 2,000 characters and a budget of 90 to 220 words. Include a role, audience, delimited context, three numbered constraints, an exact format, two labelled examples, reasoning, success criteria and a self-check. Leave a blank line after your examples so the next instructions count. Put the task last or end with a question mark.
+- **Very Hard** gives you 2,000 characters and a budget of 90 to 220 words. Include a role, audience, delimited context, three numbered constraints, an exact format, two labelled examples, reasoning, success criteria and a self-check. Put the task last or end with a question mark.
+
+one-line examples end on that line. examples with `input:` or `output:` fields continue until a blank line or a new section, even if they have a title. quoted or fenced values stay together across lines.
 
 Both modes use Classic’s judge on the entire normalized prompt and require relevance of at least 65. Completing the structure adds 5 or 15 points respectively, capped at 100. Open **Why these rules?** for the exact checklist and reading list.
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { checkGame } from '../fixtures/leaderboard.js'
-import { template } from '../fixtures/prompts.js'
+import { hiddenInstructions, incompleteExample, template } from '../fixtures/prompts.js'
 import { evaluatePrompt, normalizePrompt, withDifficulty } from '../public/difficulty.js'
 import { packs } from '../public/game.js'
 import { judge } from '../public/judge.js'
@@ -65,17 +65,35 @@ very('format', /Format:.*/,
     '~~~\r\n{"a": 0,\r\n"b": {}}\r\n~~~', 'Format: {"a":1,"a":2}', '{"!":[],"?":{}}'],
   ['format:', 'Format: ...', 'Return JSON', '{"a":1}', '{"a":1,"a":2}', '{"a":1,"b":}', '{"a":{"x":1,"y":2}}',
     'Example 3: {"a":1,"b":2}\n', 'Example 3: Input: x\nOutput: ```json\n{"a":1,"b":2}\n```\n'])
+const fieldExamples = [
+  '• Ex 2: Input: rain Output: boots', 'Ex 2:\r\nInput: snow\r\nOutput: coat',
+  'Example 2:\nInput:\nstart\nmore\nOutput:\nfinish', 'Example 2: Input: """x""" Output: """y"""',
+  'Example 2: Input: 1\nOutput: “look “here” first”', 'Example 2: Input: x\nYour real task: keep it short\nOutput: y',
+  'Example 2: Input: size\nOutput: A 12" ruler.', "Example 2: Input: don't\nOutput: it's done."
+]
+// Without a break, the next instruction supplies the unsealed output.
+const emptyOutput = 'Example 2: Input: yes Output: <b></b>'
+const incompleteExamples = [
+  'Example 2:', 'Example 2:\nA body', 'Example 2: Input: x', 'Example 2: Output: y\nInput: x',
+  'Example 2: Input: ... Output: yes', 'Example 2: Input: “x Output: y”', 'Example 2: Input: x Output: ""', 'Example 2: \u200b'
+]
+// Isolate the examples check, then exercise the same cases without a break.
+const withBreak = value => value + '\n'
 very('examples', /Example 2:.*/,
-  ['Example 2: yes', '- EX 2: 23', '* Ex. 2: Go.', '2. example 2: ok', '• Ex 2: Input: rain Output: boots',
-    'Ex 2:\r\nInput: snow\r\nOutput: coat', 'Example 2:\nInput:\nstart\nmore\nOutput:\nfinish', 'Example 2: Use JSON.',
-    'Example 2: Input: """x""" Output: """y"""', 'Example 2: Input: 1\nOutput: “look “here” first”',
-    'Example 2: Input: x\nYour real task: keep it short\nOutput: y', 'Example 2: Input: size\nOutput: A 12" ruler.',
-    "Example 2: Input: don't\nOutput: it's done."],
-  ['Example 3: ok', 'Example 1: yes', 'Example 2:', 'Example 2:\nA body', 'Example 2: Input: x',
-    'Example 2: Output: y\nInput: x', 'Example 2: Input: x\n\nOutput: y', 'Example 2: Input: x\nNotes: ok\nOutput: y',
+  ['Example 2: yes', '- EX 2: 23', '* Ex. 2: Go.', '2. example 2: ok', 'Example 2: Use JSON.', ...fieldExamples.map(withBreak)],
+  ['Example 3: ok', 'Example 1: yes', 'Example 2: Input: x\n\nOutput: y', 'Example 2: Input: x\nNotes: ok\nOutput: y',
     'Example 2: Input: x\n1. rule\nOutput: y', 'Example 2: Input: x\n<context>ok</context>\nOutput: y',
-    'Example 2: Input: ... Output: yes', 'Example 2: Input: yes Output: <b></b>',
-    'Example 2: Input: “x Output: y”', 'Example 2: Input: x Output: ""', 'Example 2: \u200b'])
+    ...incompleteExamples.map(withBreak), withBreak(emptyOutput)])
+for (const [rows, missing] of [
+  [[...fieldExamples, emptyOutput], hiddenInstructions],
+  [incompleteExamples, incompleteExample]
+]) {
+  for (const value of rows) {
+    test('veryhard instructions directly after ' + JSON.stringify(value), t =>
+      checkGame(t, 'veryhard', p => p.replace(/Example 2:.*/, value), missing))
+  }
+}
+
 very('reasoning', /Think step by step\./,
   ['step by step', 'STEP BY STEP', 'think step by step.', 'first\r\nStep By Step', 'step   by\t step', 'step by step?'],
   ['think through it', 'show your reasoning', 'step-by-step', 'step by steps', 'step', 'think first'])
@@ -98,6 +116,20 @@ cases('veryhard', 'budget', (p, n) => {
   assert.equal(result.split(/\s+/).length, n)
   return result
 }, [90, 91, 99, 150, 219, 220], [82, 87, 88, 89, 221, 222])
+
+for (const [name, sample, missing] of [
+  ['plain instruction after one-line body', 'Example 1: Rain? Pack boots.\nYou must use JSON.', []],
+  ['fields after one-line body', 'Example 1: Rain\nInput: You must pack boots.\nOutput: JSON', ['limit', 'format']],
+  ['output directly after one-line body', 'Example 1: Rain\nOutput: You must use JSON.', ['limit', 'format']],
+  ['instruction after attached fields stays in the example', 'Example 1: Rain\nInput: wet\nOutput: boots\nYou must use JSON.', ['limit', 'format']],
+  ['blank line after attached fields ends the example', 'Example 1: Rain\nInput: wet\nOutput: boots\n\nYou must use JSON.', []],
+  ['instruction inside field example', 'Example 1:\nInput: wet\nOutput: boots\nYou must use JSON.', ['limit', 'format']],
+  ['blank ends field example', 'Example 1:\nInput: wet\nOutput: boots\n\nYou must use JSON.', []],
+  ['multiline quote seals one-line body until it closes', 'Example 1: “Rain?\n\nTask: You must pack boots.”\nUse JSON.', ['limit']]
+]) {
+  test('hard ' + name, t => checkGame(t, 'hard', p =>
+    p.replace('You must reply in 3 sentences. ', '') + '\n' + sample, missing))
+}
 
 for (const heading of ['Role', 'Audience', 'Format', 'Rules', 'Notes', 'Task', 'Success', 'Context']) {
   test('veryhard ' + heading + ' ends input', t => checkGame(t, 'veryhard', p =>
@@ -123,7 +155,7 @@ for (const [open, close = open] of [['"'], ["'"], ['“', '”'], ['‘', '’']
         .replace('Example 1:', 'Think step by step. Verify. Success means yes.\nExample 1:'), ['context', 'task']))
     test('veryhard sealed input ' + name, t => checkGame(t, 'veryhard', p =>
       p.replace(/Example 2:.*/, 'Example 2:\nInput:\n' + body + '\nOutput: yes'),
-      end ? [] : ['examples', 'reasoning', 'success', 'verify', 'task']))
+      end ? hiddenInstructions : [...incompleteExample, 'task']))
   }
 }
 

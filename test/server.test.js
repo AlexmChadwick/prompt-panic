@@ -167,7 +167,7 @@ test('both hard modes preserve lines but normalize CRLF and horizontal spacing',
 test('Very Hard accepts full Unicode and quote-escaped prompts and still caps each round', async t => {
   const { post } = await fixture(t, { scorer: scoreRanked })
   const name = 'LocalQA'
-  for (const [char, bytes] of [['家', 23808], ['"', 16979]]) {
+  for (const [char, bytes] of [['家', 23813], ['"', 16979]]) {
     const prompts = rounds.map(r => {
       const text = template(r, 'veryhard')
       return text.replace('Audience: B', 'Audience: B' + char.repeat(2000 - text.length))

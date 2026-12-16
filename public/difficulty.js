@@ -83,7 +83,7 @@ export function withDifficulty(round, difficulty = 'classic') {
   mission.placeholder = very ? 'role: …\naudience: …\n<context>…</context>' : 'act as a coach. think step by step. reply in 3 sentences.'
   mission.voiceTip = 'say “new line” between instructions. type the punctuation after.'
   mission.hint = very
-    ? 'try “example 1: rain? pack boots.” add a blank line after your examples. end with “task:” and your request.'
+    ? 'try “example 1: rain? pack boots.” add a second example. end with “task:” and your request.'
     : 'try “act as a coach. think step by step. reply in 3 sentences.” add your mission.'
   if (round.id === 'loading') mission.hint += ' tell the bar to hit 100%.'
   return mission

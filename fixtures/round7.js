@@ -1,5 +1,5 @@
 // One-based splices from round7-cases.log against the 12-line QA template.
-// Also run each Very Hard edit with the new separator before the instructions.
+// Also run each Very Hard edit with a blank line before the instructions.
 const edits = {
   Q0: [3, 10, ["@21", "@22", "@23", "Output: \"", "@40", "TITLE", "\"", "@24", "@0", "@1", "@2", "@3", "@4", "@5", "@6", "@7", "@19"]],
   Q1: [3, 10, ["@21", "@22", "@23", "Output: “", "@40", "TITLE", "”", "@24", "@0", "@1", "@2", "@3", "@4", "@5", "@6", "@7", "@19"]],
@@ -224,7 +224,7 @@ export function* roundSeven() {
     const hard = pack === 'coding' || /^(?:H|Y[0-5]$|X6[4-7])/.test(name) || (name.startsWith('J') && Number(name.slice(1)) % 2 === 0)
     const difficulty = hard ? 'hard' : 'veryhard'
     function build(prompt, round) {
-      const rows = prompt.replace('\n\nThink', '\nThink').split('\n')
+      const rows = prompt.split('\n')
       // X90 to X93 substitute this exact request in the fifth Coding round.
       const title = round.id === 'loading' ? 'Push my stuck loading bar from 99% to 100%.' : round.title
       rows.splice(start - 1, count, ...insert.map(line => dictionary[line] ?? line))

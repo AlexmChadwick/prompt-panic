@@ -1,7 +1,7 @@
 import { template } from './prompts.js'
 // Round 6 edits.log uses one-based line splices. Share repeated template
-// lines verbatim. The original template had no blank line before reasoning.
-const rows = template({ title: 'TITLE' }, 'veryhard').replace('\n\n', '\n').split('\n')
+// lines verbatim.
+const rows = template({ title: 'TITLE' }, 'veryhard').split('\n')
 const context = rows[2]
 const open = context.replace('</context>', '')
 const plain = open.replace('<context>', '')
@@ -247,9 +247,8 @@ const edits = {
 
 export function recordedPrompt(id, round, difficulty) {
   const [start, count, lines] = edits[id]
-  const prompt = template(round, difficulty).replace('\n\n', '\n').split('\n')
+  const prompt = template(round, difficulty).split('\n')
   const stem = round.title[0].toLowerCase() + round.title.slice(1, -1)
   prompt.splice(start - 1, count, ...lines)
   return prompt.join('\n').replaceAll('TITLE', round.title).replaceAll('STEM', stem)
-    .replace('\nThink step by step.', '\n\nThink step by step.')
 }

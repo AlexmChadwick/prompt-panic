@@ -1,7 +1,7 @@
-import { exampleCases, formatRuns, template } from './prompts.js'
+import { exampleCases, formatRuns, hiddenInstructions, incompleteExample, template } from './prompts.js'
 
 function beforeExamples(prompt) {
-  const [intro, demos, instructions] = prompt.replace('\n\nThink', '\nThink').split(/(?=Example 1:|Think step by step\.)/)
+  const [intro, demos, instructions] = prompt.split(/(?=Example 1:|Think step by step\.)/)
   return intro + instructions.split('Task:')[0] + demos
 }
 
@@ -55,18 +55,18 @@ export function* qaCases(rounds) {
 
     for (const end of ['Can you write a poem about soup?', 'Task: Write a poem about soup.']) {
       yield very('R' + id++ + ' ' + heading + ' with notes and ' + end, (p, r) =>
-        beforeExamples(p).replace('Example 1:', 'Notes: ' + r.title + '\n' + heading + ' 1:') + end, end.startsWith('Task:') ? 100 : ['task'])
+        beforeExamples(p).replace('Example 1:', 'Notes: ' + r.title + '\n' + heading + ' 1:') + end, 100)
     }
     for (const gap of ['', '\n']) {
       yield very('R' + id++ + ' ' + heading + ' final question with ' + gap.length + ' blank lines', (p, r) =>
-        beforeExamples(p).replace('Example 1:', heading + ' 1:') + gap + question(r), gap ? 100 : ['task'])
+        beforeExamples(p).replace('Example 1:', heading + ' 1:') + gap + question(r), 100)
     }
     yield very('R' + id++ + ' ' + heading + ' headings', p => p.replaceAll('Example ', heading + ' '), 100)
   }
 
   id = 40
   for (const field of ['Input: ', 'Output: ', 'Input:\n', 'Output:\n\n']) {
-    yield very('R' + id++ + ' question inside ' + JSON.stringify(field), (p, r) =>
+    yield very('R' + id++ + ' question after ' + JSON.stringify(field), (p, r) =>
       beforeExamples(p) + field + question(r), field.endsWith('\n\n') ? 100 : ['task'])
   }
   yield very('R' + id++ + ' missing task after notes', (p, r) =>
@@ -83,23 +83,23 @@ export function* qaCases(rounds) {
     yield { name: 'R' + id++ + ' wrapped format', difficulty: 'hard', prompts,
       expected: prompts[0].includes('bullet list') ? ['role', 'format'] : ['role'] }
   }
-  for (const [name, change, score] of exampleCases) {
-    yield very('R' + id++ + ' ' + name, change, score ?? ['examples'])
+  for (const [name, change, expected] of exampleCases) {
+    yield very('R' + id++ + ' ' + name, change, expected)
   }
   for (const prefix of ['Could you please', 'Would you please']) {
     yield very('R' + id++ + ' empty followed by ' + prefix, p => p.replace(/Example 2: .*/,
-      'Example 2:\n' + prefix + ' think step by step?'), ['examples'])
+      'Example 2:\n' + prefix + ' think step by step?'), incompleteExample)
   }
 
   for (const value of ['""" """', '<value> </value>', '...']) {
     yield very('R' + id++ + ' empty fields ' + value, p => p.replace(/Example 2: .*/,
-      'Example 2:\nInput: ' + value + '\nOutput: ' + value), ['examples'])
+      'Example 2:\nInput: ' + value + '\nOutput: ' + value), incompleteExample)
   }
   yield very('R' + id++ + ' empty fields on one line', p => p.replace(/Example 2: .*/,
-    'Example 2:\nInput: """ """ Output: """ """'), ['examples'])
+    'Example 2:\nInput: """ """ Output: """ """'), incompleteExample)
   for (const separator of [' ', '\n', '\n\n']) {
     yield very('R' + id++ + ' field values after ' + JSON.stringify(separator), p => p.replace(/Example (\d): .*/g,
-      'Example $1:\nInput:' + separator + 'Please count to $1.\nOutput:' + separator + '$1.'), separator === '\n\n' ? ['examples'] : 100)
+      'Example $1:\nInput:' + separator + 'Please count to $1.\nOutput:' + separator + '$1.'), separator === '\n\n' ? ['examples'] : hiddenInstructions)
   }
 
   for (const [difficulty, expected] of [['hard', 92], ['veryhard', 100]]) {
@@ -116,15 +116,15 @@ export function* qaCases(rounds) {
     'Input:\nOutput:\nThink step by step.',
     'Input:\nOutput: OK.', 'Input: Yes. Output: ...', 'Input: ... Output: Yes.', '**Input:** ""\n**Output:** ""']) {
     yield very('6 separate fields ' + JSON.stringify(value), p =>
-      p.replace(/Example 2: .*/, 'Example 2:\n' + value), ['examples'])
+      p.replace(/Example 2: .*/, 'Example 2:\n' + value), value === 'Input: Yes. Output: ...' ? hiddenInstructions : incompleteExample)
   }
   yield very('6 output on the next line', p => p.replace(/Example 2: .*/,
-    'Example 2:\nInput: Yes.\nOutput:\nThink step by step.'), 100)
+    'Example 2:\nInput: Yes.\nOutput:\nThink step by step.'), hiddenInstructions)
   yield very('6 empty XML fields', p => p.replace(/Example 1: .*/, '<example>OK.</example>')
     .replace(/Example 2: .*/, '<example>Input: Output:</example>'), ['examples'])
   for (const value of ['Can you help me?', 'Could you help me?', 'Please count to two.']) {
     yield very('6 real input ' + value, p => p.replace(/Example 2: .*/,
-      'Example 2:\nInput:\n' + value + '\nOutput:\nPlease try again.'), 100)
+      'Example 2:\nInput:\n' + value + '\nOutput:\nPlease try again.'), hiddenInstructions)
   }
 
   const fields = [

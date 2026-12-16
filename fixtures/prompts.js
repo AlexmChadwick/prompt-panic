@@ -10,7 +10,6 @@ Audience: Busy people who want a direct answer and a good laugh.
 Format: A headline followed by the action.
 Example 1: Deadline looming? Set a timer.
 Example 2: Lost your keys? Check the fridge.
-
 Think step by step. Success means the reader knows what to do next.
 Before you finish, verify the length and tone.
 Task: ${request}`
@@ -32,14 +31,19 @@ export function* formatRuns(rounds) {
   }
 }
 
+// With no break before "Think step by step", a field example or an empty
+// example heading keeps all three instructions inside the example.
+export const hiddenInstructions = ['reasoning', 'success', 'verify']
+export const incompleteExample = ['examples', ...hiddenInstructions]
+
 export const exampleCases = [
   ['inline reference', p => p.replace('</context>', ' See Example 1 for details.</context>'), 100],
   ['letter reference', p => p.replace('</context>', ' See Example A for details.</context>'), 100],
-  ['multiline fields', p => p.replace(/Example (\d): (.*\?) (.*)/g, 'Example $1:\nInput: $2\nOutput: $3'), 100],
-  ['XML blocks', p => p.replace(/Example [12]: (.*)/g, '<example>$1</example>'), null],
-  ['wrong numbers', p => p.replace('Example 1', 'Example 3').replace('Example 2', 'Example 4'), null],
-  ['empty second example', p => p.replace(/Example 2: .*/, 'Example 2:'), null],
-  ['polite instruction', p => p.replace(/Example 2: .*/, 'Example 2:\nPlease think'), null],
+  ['multiline fields', p => p.replace(/Example (\d): (.*\?) (.*)/g, 'Example $1:\nInput: $2\nOutput: $3'), hiddenInstructions],
+  ['XML blocks', p => p.replace(/Example [12]: (.*)/g, '<example>$1</example>'), ['examples']],
+  ['wrong numbers', p => p.replace('Example 1', 'Example 3').replace('Example 2', 'Example 4'), ['examples']],
+  ['empty second example', p => p.replace(/Example 2: .*/, 'Example 2:'), incompleteExample],
+  ['polite instruction', p => p.replace(/Example 2: .*/, 'Example 2:\nPlease think'), incompleteExample],
   ['inline mentions', p => p.replace(/Example [12]: .*\n/g, '')
-    .replace('Audience: ', 'Audience: People comparing Example 1 with Example 2 and looking for differences. '), null]
+    .replace('Audience: ', 'Audience: People comparing Example 1 with Example 2 and looking for differences. '), ['examples']]
 ]
