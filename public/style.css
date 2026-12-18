@@ -90,7 +90,7 @@ h1{
   display:block;resize:none;border:0;border-radius:0;width:100%;background:transparent;outline:none;
   padding:20px 23px 10px;height:clamp(140px,17vh,187px);min-height:106px;font:400 18px/1.5 Space,monospace
 }
-#prompt::placeholder{color:#8b8891;opacity:1}
+#prompt::placeholder,#prompt.structured::placeholder{color:#645f5b;opacity:1}
 #composer:focus-within{box-shadow:var(--shadow),0 0 0 3px #b4a2ff}
 .bottom{justify-content:space-between;padding:19px 24px 23px;gap:18px}
 .meter-name{font-family:DM,sans-serif;font-size:16px;font-weight:800;letter-spacing:-.02em;gap:6px}
@@ -122,9 +122,13 @@ footer b{font-weight:800}
 #privacy{font-size:14px;display:block;margin:12px auto;color:#625e60;max-width:370px}
 #status{font-size:16px;margin:16px 0}
 dialog{width:min(480px,calc(100% - 36px));padding:0;color:inherit;max-height:85dvh;overflow-y:auto}
+dialog:has(#research:not([hidden])){position:fixed;overscroll-behavior:contain}
+dialog{scroll-padding-top:72px;scroll-padding-bottom:12px}
+dialog :focus,#checklists a,#sources a{scroll-margin-top:8px;scroll-margin-bottom:8px}
 dialog::backdrop{background:#201c2d77;backdrop-filter:blur(3px)}
 dialog h2{font-size:22px;letter-spacing:-.04em}
 dialog .bar{position:sticky;top:0;z-index:2}
+#closeBtn:focus-visible{outline-color:var(--ink)}
 dialog ol{padding-left:22px}
 dialog li{margin-top:10px}
 dialog .primary{display:flex;margin:20px auto 0}
@@ -344,4 +348,37 @@ dialog .primary{display:flex;margin:20px auto 0}
   #topic{font-size:12px}
   #feedback .row button{font-size:14px}
   #topicStats .entry{font-size:14px}
+}
+
+#packs:has(+ #modeBar:not([hidden])){margin-bottom:13px}
+#modeBar,#difficulty{display:flex;align-items:center;justify-content:center}
+#modeBar{gap:6px 17px;flex-wrap:wrap;margin-bottom:21px}
+#difficulty{gap:3px;background:white;border:2px solid;border-radius:22px;padding:3px;box-shadow:2px 2px var(--ink)}
+#difficulty button{font-size:14px;border:0;box-shadow:none;padding:7px 16px;border-radius:18px}
+#difficulty button[aria-pressed=true]{background:var(--purple)}
+#difficulty button:focus-visible{outline-offset:0}
+#why{font-size:14px;text-decoration:underline;text-underline-offset:3px}
+#rules.long{display:grid;gap:10px;line-height:1.4}
+#rules.long li{align-items:flex-start}
+#rules.long svg{margin-top:1px}
+#rules.long small{white-space:nowrap}
+#prompt.structured{height:clamp(180px,28svh,320px);resize:vertical;font-size:16px}
+#composer:has(#prompt.structured):focus-within{box-shadow:var(--shadow),0 0 0 3px #7355e9}
+#research{font-size:16px;overflow-wrap:anywhere}
+#research p+p{margin-top:10px}
+#research h3{margin:20px 0 8px;letter-spacing:-.03em}
+#checklists ol{margin:0}
+#checklists a{color:#58409b;font-size:13px;font-weight:750;text-underline-offset:2px}
+#sources li{scroll-margin-top:8px}
+#sources li:focus-within{background:#fff7ce}
+#sources{list-style:none;padding:0;font-size:15px}
+#sources li{padding-top:12px;border-top:2px dashed #e3e3e3}
+#sources a{color:var(--ink);font-weight:800;text-decoration-color:#7355e9;text-underline-offset:3px}
+#sources small{display:block;color:#645f5b;margin:4px 0}
+@media(max-width:600px){
+  #modeBar{margin-bottom:14px;gap:7px 10px}
+  #difficulty button{padding:6px 12px}
+  #rules.long li{flex-wrap:wrap;gap:3px 5px}
+  #rules.long span{flex:1}
+  #rules.long small{margin-left:22px}
 }

@@ -6,6 +6,7 @@ import { isIP } from 'node:net'
 import { extname, join, resolve, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
+import { difficulties, normalizePrompt } from './public/difficulty.js'
 
 const types = new Map(Object.entries({
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -54,7 +55,7 @@ async function submission(req) {
   let size = 0
   for await (const chunk of req.iterator({ destroyOnReturn: false })) {
     size += chunk.length
-    if (size > 16384) throw new RequestError(413, 'Submission too large.')
+    if (size > 64 * 1024) throw new RequestError(413, 'Submission too large.')
     chunks.push(chunk)
   }
   let body
@@ -66,13 +67,21 @@ async function submission(req) {
   const { prompts } = body ?? {}
   const name = typeof body?.name === 'string' ? body.name.trim().normalize('NFC') : ''
   if (!/^[\p{L}\p{N} _-]{1,16}$/u.test(name) || !/[\p{L}\p{N}]/u.test(name)) {
-    throw new RequestError(400, 'Use 1–16 letters, numbers, spaces, hyphens or underscores. Include a letter or number.')
+    throw new RequestError(400, 'Use 1-16 letters, numbers, spaces, hyphens or underscores. Include a letter or number.')
   }
   if (!Array.isArray(prompts) || prompts.length !== 5 ||
-      prompts.some(p => typeof p !== 'string' || !p.trim() || p.length > 500)) {
-    throw new RequestError(400, 'Expected five prompts of up to 500 characters each.')
+      prompts.some(p => typeof p !== 'string' || !p.trim())) {
+    throw new RequestError(400, 'Expected five prompts.')
   }
-  return { prompts, name, pack: body.pack }
+  return { prompts, name, pack: body.pack, difficulty: body.difficulty }
+}
+
+function validateDifficulty(query, value = query.get('difficulty') ?? 'classic') {
+  if (typeof value !== 'string' || !Object.hasOwn(difficulties, value) ||
+      query.getAll('difficulty').some(id => id !== value)) {
+    throw new RequestError(400, 'Unknown difficulty.')
+  }
+  return value
 }
 
 function makeLimiter(trustProxy) {
@@ -107,26 +116,31 @@ export function createGameServer({ scoreGame, packIds = ['classic'], publicDir =
   const db = new DatabaseSync(join(dataDir, 'leaderboard.sqlite'))
   db.exec(`
     PRAGMA busy_timeout = 3000;
+    BEGIN IMMEDIATE;
     CREATE TABLE IF NOT EXISTS scores (
       id INTEGER PRIMARY KEY,
       pack TEXT NOT NULL DEFAULT 'classic',
+      difficulty TEXT NOT NULL DEFAULT 'classic',
       name TEXT NOT NULL,
       score INTEGER NOT NULL CHECK (score BETWEEN 0 AND 100),
       digest TEXT NOT NULL UNIQUE
     ) STRICT;
   `)
-  // Upgrade the original single board in place. Existing IDs and digests stay intact.
-  if (!db.prepare("SELECT 1 FROM pragma_table_info('scores') WHERE name = 'pack'").get()) {
-    db.exec("ALTER TABLE scores ADD COLUMN pack TEXT NOT NULL DEFAULT 'classic'")
+  // Upgrade both earlier schemas in place. Existing IDs and digests stay intact.
+  const column = db.prepare("SELECT 1 FROM pragma_table_info('scores') WHERE name = ?")
+  for (const name of ['pack', 'difficulty']) {
+    if (!column.get(name)) db.exec(`ALTER TABLE scores ADD COLUMN ${name} TEXT NOT NULL DEFAULT 'classic'`)
   }
   db.exec(`
-    CREATE INDEX IF NOT EXISTS pack_ranking ON scores (pack, score DESC, id ASC);
+    CREATE INDEX IF NOT EXISTS difficulty_ranking ON scores (pack, difficulty, score DESC, id ASC);
+    DROP INDEX IF EXISTS pack_ranking;
     DROP INDEX IF EXISTS ranking;
+    COMMIT;
   `)
-  const top = db.prepare('SELECT name, score FROM scores WHERE pack = ? ORDER BY score DESC, id ASC LIMIT 50')
-  const insert = db.prepare('INSERT INTO scores (pack, name, score, digest) VALUES (?, ?, ?, ?) ON CONFLICT (digest) DO NOTHING')
+  const top = db.prepare('SELECT name, score FROM scores WHERE pack = ? AND difficulty = ? ORDER BY score DESC, id ASC LIMIT 50')
+  const insert = db.prepare('INSERT INTO scores (pack, difficulty, name, score, digest) VALUES (?, ?, ?, ?, ?) ON CONFLICT (digest) DO NOTHING')
   const find = db.prepare('SELECT id, name, score FROM scores WHERE digest = ?')
-  const rank = db.prepare('SELECT 1 + COUNT(*) AS rank FROM scores WHERE pack = ? AND (score > ? OR (score = ? AND id < ?))')
+  const rank = db.prepare('SELECT 1 + COUNT(*) AS rank FROM scores WHERE pack = ? AND difficulty = ? AND (score > ? OR (score = ? AND id < ?))')
   const limit = makeLimiter(trustProxy)
 
   const server = createServer(async (req, res) => {
@@ -140,11 +154,12 @@ export function createGameServer({ scoreGame, packIds = ['classic'], publicDir =
         throw new RequestError(400, 'Malformed path.')
       }
       const api = path === '/api/leaderboard'
+      const query = api && new URL(req.url, 'http://localhost').searchParams
       if (req.method === 'GET' || req.method === 'HEAD') {
         if (api) {
-          const query = new URL(req.url, 'http://localhost').searchParams
           const pack = validatePack(query.get('pack') ?? undefined)
-          return json(res, 200, { entries: top.all(pack) })
+          const difficulty = validateDifficulty(query)
+          return json(res, 200, { entries: top.all(pack, difficulty) })
         }
         return await serveFile(root, path, res)
       }
@@ -153,23 +168,28 @@ export function createGameServer({ scoreGame, packIds = ['classic'], publicDir =
         throw new RequestError(405, 'Method not allowed.')
       }
       limit(req, res)
-      const { name, prompts, pack: requestedPack } = await submission(req)
-      const pack = validatePack(requestedPack)
-      let score
+      const body = await submission(req)
+      const { name, prompts } = body
+      const pack = validatePack(body.pack)
+      const difficulty = validateDifficulty(query, body.difficulty)
+      let run
       try {
-        score = scoreGame(prompts, pack).score
+        run = scoreGame(prompts, pack, difficulty, { includeNormalized: difficulty !== 'classic' })
       } catch {
         throw new RequestError(400, 'Invalid run. Finish all five rounds before posting.')
       }
-      // Keep case and punctuation intact because the judge scores them.
-      const normalized = prompts.map(p => p.trim().replace(/\s+/gu, ' '))
+      // Reuse the scored text. Custom scorers may return only a score.
+      const normalized = difficulty === 'classic'
+        ? prompts.map(p => p.trim().replace(/\s+/gu, ' '))
+        : run.normalized ?? prompts.map(p => normalizePrompt(p, difficulty))
       // Retain the classic digest format so pre-upgrade submissions still deduplicate.
-      const key = pack === 'classic' ? normalized : [pack, ...normalized]
+      const key = difficulty !== 'classic' ? [pack, difficulty, ...normalized]
+        : pack === 'classic' ? normalized : [pack, ...normalized]
       const digest = createHash('sha256').update(JSON.stringify(key)).digest('hex')
-      insert.run(pack, name, score, digest)
+      insert.run(pack, difficulty, name, run.score, digest)
       const saved = find.get(digest)
       if (saved.name !== name) throw new RequestError(409, 'This run is already on the leaderboard under another name.')
-      json(res, 200, { ...rank.get(pack, saved.score, saved.score, saved.id), entries: top.all(pack) })
+      json(res, 200, { ...rank.get(pack, difficulty, saved.score, saved.score, saved.id), entries: top.all(pack, difficulty) })
     } catch (err) {
       req.resume()
       if (err instanceof RequestError) return json(res, err.status, { error: err.message })

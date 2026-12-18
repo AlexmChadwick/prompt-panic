@@ -73,7 +73,7 @@ const count = (patterns, text) => patterns.filter(pattern => pattern.test(text))
 // Exported for the training script. Keep preprocessing identical at train and play time.
 export function features(prompt, taskId, concepts) {
   const topic = concepts ?? (Object.hasOwn(topics, taskId) ? topics[taskId] : [])
-  const raw = prompt.trim().normalize('NFKD').replace(/\p{M}/gu, '').replace(/[’‘]/g, "'").replace(/[-–—_]/g, ' ')
+  const raw = prompt.trim().normalize('NFKD').replace(/\p{M}/gu, '').replace(/[’‘]/g, "'").replace(/[-\u2013\u2014_]/g, ' ')
   const text = raw.toLowerCase()
   const words = text.match(/[a-z]+(?:'[a-z]+)?/g) || []
   const n = Math.max(words.length, 1)

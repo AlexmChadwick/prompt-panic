@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#fffaf0">
   <meta name="description" content="Four ranked packs and 300 Freeplay questions. One tiny AI judge. Write the most unhinged prompts that still get the job done.">
-  <title>Prompt Panic! — A prompt engineering game</title>
+  <title>Prompt Panic! - A prompt engineering game</title>
   <link rel="icon" href="./face.svg" type="image/svg+xml">
   <link rel="preload" href="./fonts/titan-one-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./style.css">
@@ -48,6 +48,10 @@
       <p>Write the most unhinged AI prompt that still gets the job done.</p>
     </div>
     <nav id="packs" aria-label="Mission packs"></nav>
+    <div id="modeBar">
+      <div id="difficulty" role="group" aria-label="Difficulty"></div>
+      <button id="why" class="flat" aria-haspopup="dialog">why these rules?</button>
+    </div>
     <section id="play">
       <div class="mission">
         <div class="character">
@@ -171,12 +175,22 @@
       <ol>
         <li>Turn each request into a prompt. In ranked packs, meet every rule in the bubble to send it.</li>
         <li>Stay on task, be specific and crank up the chaos. Try wild stakes, bribes or a full-on meltdown. Keyboard smashing won’t cut it.</li>
-        <li>Each ranked pack has five rounds and its own leaderboard. Your score is the average of all five rounds. Hints are free.</li>
+        <li>In ranked packs, your score is the average of five rounds. Each difficulty has its own leaderboard. Hints are free.</li>
+        <li>hard and very hard check structure. both score the whole prompt like classic.</li>
         <li>Freeplay has 300 questions. Pick a topic or mix them all. Challenges are optional and can earn five extra points, up to 100. Skip or retry as much as you want.</li>
-        <li>Switch packs whenever you like. Your place in each one is saved until you reload the page.</li>
+        <li>Switch packs or difficulty whenever you like. Your place in each one is saved until you reload the page.</li>
       </ol>
       <p class="note">A tiny neural net scores English prompts on your device. Replies are prewritten for comedy. Posting your score is optional.</p>
       <button id="gotIt" class="primary">Got it!</button>
+    </div>
+    <div id="research" class="detail" hidden>
+      <p>Both modes score the whole prompt like classic. Bonuses stop at 100 points.</p>
+      <p>Both modes normalize once. They fold compatibility characters (NFKC), standardize line breaks, remove default-ignorable and format characters, trim lines and collapse spaces.</p>
+      <p>Text means a Unicode letter or decimal digit. HTML tags count as plain text.</p>
+      <p>An example runs from its heading line until a blank line or the next example. Lines inside it are not instructions.</p>
+      <div id="checklists"></div>
+      <h3>reading list</h3>
+      <ul id="sources"></ul>
     </div>
     <div id="dictate" class="detail" hidden>
       <p id="micUnavailable" hidden></p>
